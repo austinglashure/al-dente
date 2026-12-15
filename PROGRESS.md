@@ -2,7 +2,7 @@
 
 Update at the end of every session: tick finished work packages, add a dated note. Notes are for the next session: what was decided, what surprised you, what is half done.
 
-**Current:** Phase 5 in progress; WP5.1–WP5.5 done (WP5.5's penpot check set aside by Austin on 2026-11-18). WP5.6: walkthrough recorded on reitit; waiting on Austin's thirty-minute session on his own repository. Phase 0, Phase 1 and Phase 2 (WP2.1–WP2.10) are done locally. CI is green on Linux and macOS (run 44720664131, 2026-11-20); Windows is paused and non-blocking (see the 2026-11-20 notes).
+**Current:** Phase L (Leña integration, D13, 2026-12-15) next, starting at WPL.2. Phase 5 is paused: WP5.6 (M5 session) and WP5.7 (more UI dogfooding to come) resume after Phase L. Phase 0 to Phase 4 done; WP5.1–WP5.5 done. CI is green on Linux and macOS; Windows is paused and non-blocking (see the 2026-11-20 notes).
 
 ## Phase 0. Foundations
 - [x] WP0.1 Workspace, license, CI
@@ -69,6 +69,38 @@ Update at the end of every session: tick finished work packages, add a dated not
   - [x] Directories in search: matched by path from the tree on the client (`matchDirs`), listed before the server's matches; the `/search` contract is unchanged. Picking one selects it (details offer Open).
   - [x] Rankings list replaces Hotspots and the bottom Measures panel. Left panel "Rank [level] by [measure] [whole repo | on canvas]", top 20 with Show more, click the header for lowest first, a row brings its node onto the canvas and selects it. Measures: lines, symbols, callers, callees, calls in/out, instability (namespaces and units), PageRank both ways, hub, authority, k-core, betweenness, closeness. Server `/rankings` (schema `rankings`); size measure `measures::sizes` (lines to the last definition per file, from the graph, so snapshots answer without the repository). Rankings wait for the first view. Austin: Hotspots left the UI but its code stays (server, CLI `aldente hotspots`, `Hotspots.tsx`); `MeasuresTable.tsx` is unused but kept too; no hotspot score in the rankings. Two e2e tests for the removed features were deleted with Austin's OK; the slow-reports test now checks coverage and rankings. Not built: churn, tests that reach it and blind spots as ranking measures.
 
+## Phase L. Leña integration (D13; `docs/plan/phases/phase-lena.md`)
+- [x] WPL.1 Decision and plan
+- [ ] WPL.2 Dependency check
+- [ ] WPL.3 Scale check
+- [ ] WPL.4 Adapter safety audit
+- [ ] WPL.5 Bridge crate (needs U7, U8, U9)
+- [ ] WPL.6 Clojure facts into the Leña store (needs U8)
+- [ ] WPL.7 Store cutover (needs U1)
+- [ ] WPL.8 Indexing through Leña (needs U2–U6)
+- [ ] WPL.9 Languages in the explorer
+- [ ] WPL.10 Remove the SQLite path (Austin approves)
+- [ ] WPL.11 Milestone ML
+- [ ] WPL.12 Parity harness (needs C1–C4)
+- [ ] WPL.13 Switch the Clojure default
+- [ ] WPL.14 Retire `aldente-clj` (Austin approves)
+
+Upstream Leña PRs (Austin; definitions in `docs/plan/13-lena-integration.md`):
+- [ ] U1 Stable, specified IDs
+- [ ] U2 Certainty and reason on every edge
+- [ ] U3 Call-site identity includes location
+- [ ] U4 Repo-relative forward-slash paths, no symlinks out of the root
+- [ ] U5 Replace-by-file indexing (retraction)
+- [ ] U6 Blind spots as facts
+- [ ] U7 Library API without string-built queries
+- [ ] U8 Extension attribute namespace
+- [ ] U9 Caller-supplied configuration; nothing read from or written to the project root
+- [ ] C1 clj-kondo locked down
+- [ ] C2 Var kinds
+- [ ] C3 ClojureScript and `.cljc`
+- [ ] C4 Usages outside vars
+- [ ] C5 Remaining `aldente-clj` resolution
+
 ## Phase 6. Outside world (gate: Austin's review of plan document 10)
 - [ ] WP6.1 Rules engine
 - [ ] WP6.2 Capability sinks and literal evidence
@@ -123,6 +155,8 @@ Update at the end of every session: tick finished work packages, add a dated not
 ## Questions for Austin
 
 (Add here when a decision in `docs/plan/decisions.md` looks wrong or the plan is silent on something that matters. Do not work around it.)
+- 2026-12-15 **Phase 9 and Phase 10 after D13.** Incremental analysis (WP9.3) moves to Leña (U5); does the rest of Phase 9 stay? Phase 10 (D11: native TypeScript and Python adapters that resolve imports in Rust) overlaps Leña's Tree-sitter adapter, which matches calls by name: improve Leña's adapters instead, or keep D11?
+- 2026-12-15 **Inferred source roots (uncommitted, held back).** The working tree has a half-finished change in `aldente-acquire`/`aldente-model` (`infer.rs`: a file under no declared root gets a root inferred from its `ns` form, with an `inferred-root` diagnostic). It breaks `aldente-testkit/tests/tree.rs` `files_the_analyzer_skipped_are_in_the_tree`: `dev/user.clj` with `(ns user)` is now analyzed (root `dev` inferred) where the test expects not analyzed. Austin to decide: change the test's fixture so its file is truly skipped, or narrow the inference.
 - 2026-11-20 Tech-debt pass (Austin asked, before the M5 session): `ui/src/App.tsx` split from 922 to 647 lines with no behavior change, one commit per step, all unit and e2e tests green after each: `useKeyboard` (shortcuts), `useSelection` (selected node, details, source, site and edge views, editor note), `useRepoInfo` (units, namespace count, blind spots, libraries), `useDirectoryTree` (tree, folding, adopting a tree from search), `refold.ts` (canvas update after a fold), `useCanvasOps` (show, open, expand, collapse, drop, neighbors, focus; `Crumb` lives there). Left in App: the workspace op dispatcher (`apply`), overlays and library highlighting, the Details tools object, the undo/redo keys and the layout (about 195 lines of prop wiring). Next candidates if App grows again: `apply` into a workspace-ops hook, and the right panel into its own component.
 
 - **Libraries to confirm** (added while you were away; each named in the plan by purpose, not by package): `tree-sitter-clojure-orchard` for the Clojure grammar (WP1.4, needs `CC0-1.0` in deny.toml); `toml` for `acceptance/repos.toml` (WP1.10; rule catalogs will need it too). `regex` approved 2026-11-16 and added (see note).
@@ -132,6 +166,7 @@ Update at the end of every session: tick finished work packages, add a dated not
 
 (Newest first. `YYYY-MM-DD WPx.y: note`.)
 
+- 2026-12-15 WPL.1: **D13, full cutover to Leña** (Austin). Leña (`lena-core` and `mesodb-core`, linked as crates) generates and stores the graph; Leña's adapters bring the other languages; `aldente-clj` keeps the Clojure facts, written into the Leña store, until Austin's upstream PRs bring Leña's Clojure adapter to parity. Leña PRs land first where Al Dente work needs them (U/C list above). Leña re-read at 0.1.11 (`origin/main` 2026-11-12): improvements since the assessment noted in `01-lena-assessment.md`; new finding: `lena_core::config` loads `<ROOT>/.lena/lena.toml`, which picks the adapter binaries to run, so U9 is a safety blocker. `CLAUDE.md` rules updated (no copying from Leña, depend or upstream; Leña never configured by the analyzed repo; Leña adapter binaries allowed as required tools). Phase 5 paused: the WP5.7 UI work so far was committed ("WP5.7: more UI dogfooding"); more dogfooding comes after Phase L.
 - 2026-11-20 GUI (Austin's requests, outside the WP list): **Open on a directory** shows only the namespaces whose files lie in it (recursively) and the calls between them; nothing from outside, no directory nodes. Server: `/graph?level=namespace&dir=<repo path>` (`Filter.dir`, components compared whole, so `src/xy` is not in `src/x`; a bad path is a 400). The old directory button (unfold in the tree) is now **Expand** (`data-action="unfold"`); double-click on a directory still unfolds. **Copy ID removed** from details (the ID is still shown as text).
 - 2026-11-20 CI decisions (Austin): **Windows CI paused.** Neither Austin nor his coworkers use Windows. The job still runs and reports but has `continue-on-error`, so it does not fail the run. Its 10 acquire test failures ("unknown error occurred while reading the configuration files" from the git test helpers) are unresolved: the `parent()` change did not fix them, so the `\\?\`/`..` explanation was wrong. Untested next guess: Git for Windows cannot read any `\\?\` config path; a diagnostic step comparing a plain and a `\\?\` `GIT_CONFIG_GLOBAL` would settle it. This bends the CLAUDE.md "Three operating systems" rule (CI still runs all three, but Windows is not enforced); revisit before release. **Scale test frame rate:** the 30 fps floor in `ui/e2e/large.spec.ts` is checked only with `ALDENTE_E2E_GPU=1`; otherwise (CI, software WebGL: 1.6 to 2.7 fps measured) it only checks that the page keeps drawing. Time budgets on CI stay relaxed 10x.
 - 2026-11-20 First CI on GitHub (run 44713851978): macOS green. **Windows:** 10 acquire tests failed in their git helper ("unknown error occurred while reading the configuration files"); the helpers built the empty config path as `canonicalize(..)/../empty-config`, and a Windows `\\?\` path does not resolve `..`. Now `parent()` (also in `churn/tests.rs`). Debt: `target.rs` canonicalizes targets too, so Windows may show `\\?\` paths in output; not seen failing. **Linux:** the e2e "2,000 nodes lay out in a worker" test saw a 1.5 s long task. Traced: not the worker and not hover picking; it is the first frame after the large draw, when software WebGL (no GPU, headless) reads the frame back to the CPU (`Commit` → `GLES2::ReadPixels`, about 400 ms locally). Austin chose to count long tasks only while the layout status is shown (limit still 1,000 ms); checked that a 1.2 s in-page block during layout still fails it. Known limitation: on machines without a GPU a very large crater stalls once on its first draw. Note for probes: a busy loop run via Playwright `page.evaluate` is not reported as a long task; schedule it in the page with `setTimeout`.

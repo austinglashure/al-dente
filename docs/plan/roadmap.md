@@ -1,6 +1,6 @@
 # Roadmap
 
-Twelve phases. Each ends in something Austin can run. Work packages (WPs) and their acceptance criteria are in `phases/phase-NN.md`.
+Thirteen phases (Phase L added by D13). Each ends in something Austin can run. Work packages (WPs) and their acceptance criteria are in `phases/phase-NN.md`.
 
 ## Phases
 
@@ -12,6 +12,7 @@ Twelve phases. Each ends in something Austin can run. Work packages (WPs) and th
 | 3 | Crater, traces, libraries | Impact crater both directions, checklist, diff seeding, stack trace normalizer, trace-pinned crater, library impact | M3: use cases 3 and 4 |
 | 4 | Measures and coverage | All graph measures, hotspots, cycles, dead code, churn, static coverage, risk score, overlays | M4: use cases 5 and 8 (static) |
 | 5 | GUI depth and scale | Aggregation and expand at scale, pruning workspace, source panel, editor links, service overview, large-graph performance | M5: usable on a large monorepo |
+| L | Leña integration | Leña as graph generator and store (D13): bridge, store cutover, Leña adapters for other languages, then the Clojure cutover | ML: Al Dente on Leña, multi-language |
 | 6 | Outside world | Rule catalogs, vet report, ingress, egress, internal API links, datastores and data shape, surface view | M6: use cases 6 and 7 |
 | 7 | Dependency graph | Manifest and lockfile parsing, transitive resolution, conflict findings, `deps` commands and view | M7: use case 9 |
 | 8 | State machines | Detectors D1 to D4, `fsm` commands, diagram view | M8: use case 2 |
@@ -29,6 +30,8 @@ Twelve phases. Each ends in something Austin can run. Work packages (WPs) and th
 - **Scale is designed in from Phase 1 and tuned in Phase 9.** Units, payload caps, aggregated APIs and the snapshot store exist from the start. Incremental analysis comes late because it must be proven equal to full analysis, which is easier once the rules have stopped changing.
 - **New languages after the model has been stressed** by eight phases of Clojure. The adapter trait exists from Phase 1 so nothing Clojure-specific leaks into the core.
 - **Execution last.** It is the only feature that can hurt the user, so it lands after the vetting it depends on.
+
+**Phase L** (D13, 2026-12-15) runs after Phase 5's paused WP5.6 and WP5.7 and before Phase 6. Its effect on Phase 9 (incremental moves to Leña) and Phase 10 (whether D11's native adapters still apply) is an open question in `PROGRESS.md`.
 
 **Later languages.** Java and C# come after Phase 10 (decision D12). They have no phase yet.
 

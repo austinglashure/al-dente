@@ -4,6 +4,8 @@ These are settled. Each has the alternatives that were considered. If one proves
 
 ## D1. Al Dente is a separate project, not a fork of Leña
 
+**Superseded by D13 (2026-12-15).** Kept for the record.
+
 **Decision.** New repository, new Rust workspace. No dependency on `lena-core` or MesoDB. A Leña fact importer arrives in Phase 10.
 
 **Why.** Leña covers a small part of the need (see `01-lena-assessment.md`). The parts Al Dente needs most (certainty on edges, dispatch, interop, units, caching, a server) all cut against Leña's schema, ID scheme and ingest path. Graph measures and craters need an in-memory graph, not a Datalog store. Building on a young database from a single author would put an unknown on the critical path.
@@ -34,6 +36,8 @@ These are settled. Each has the alternatives that were considered. If one proves
 
 ## D5. SQLite snapshot plus in-memory graph
 
+**Superseded by D13 (2026-12-15)** for storage: the Leña store replaces the SQLite snapshot (WPL.7). The in-memory graph stays.
+
 **Decision.** Each analysis produces a snapshot: one SQLite file (`rusqlite`, bundled) in the user cache directory. Commands load it into an in-memory compressed adjacency structure for traversal and measures.
 
 **Why.** Boring, portable, inspectable with standard tools, and trivially handles a few million edges. Measures and craters need memory-resident adjacency.
@@ -41,6 +45,8 @@ These are settled. Each has the alternatives that were considered. If one proves
 **Alternatives.** MesoDB (see D1). A graph database server (violates "no required runtime"). Plain JSON files (too slow to load partially at target scale).
 
 ## D6. Recompute whole snapshots first; incremental in Phase 9
+
+**Amended by D13 (2026-12-15):** incremental indexing moves to Leña (upstream item U5, WPL.8).
 
 **Decision.** Phases 1 to 8 key the cache on the whole analyzed tree: unchanged tree, instant reuse; any change, full re-analysis. Phase 9 adds a per-file fact cache.
 
@@ -79,3 +85,13 @@ Matches Leña's manifest. Add the full license text as `LICENSE`, SPDX headers a
 **Decision** (Austin, 2026-11-13). Java and C# join the language list as goals after Phase 10. They get no phase or work packages yet. Like D11, they will be native Rust adapters with no JVM or .NET runtime: Tree-sitter plus our own resolver, build files (`pom.xml`, `.csproj`) read as data, Gradle build scripts only on a best-effort, read-as-data basis, and reflection and dependency injection as blind spots or catalog rules.
 
 **Why.** Both are statically typed with directory-shaped packages, so they fit the certainty model well. A Java adapter would also let Clojure's interop exits end at real Java code. Naming them now lets WP10.1's model review check the model against them (overloading needs signatures in IDs; interface dispatch). **Not chosen for now:** Rust, C and C++ (discussed the same day; Rust would let Al Dente analyze itself, but C and C++ need build flags the static rule cannot get).
+
+## D13. Leña generates and stores the graph
+
+**Decision** (Austin, 2026-12-15). Full cutover to Leña as Al Dente's graph generator and store. `lena-core`, `lena-protocol` and `mesodb-core` are linked as crates. Leña's adapters supply the other languages now; Al Dente's Clojure adapter keeps producing Clojure facts, written into the Leña store, until Leña's Clojure adapter reaches parity through Austin's upstream PRs, then the Clojure part cuts over too. Leña changes land first where Al Dente work depends on them. Design in `13-lena-integration.md`, work in `phases/phase-lena.md`.
+
+**Why.** One graph generator shared with Leña instead of two; Leña already has adapters for languages Al Dente does not. The gaps found in `01-lena-assessment.md` are to be closed upstream rather than worked around.
+
+**Alternatives.** Leña as an optional fact source with Al Dente's store as the record (the low-risk option; rejected as not a full cutover). Driving the `lena` CLI as a subprocess (rejected: no parameterized queries, no stable JSON contract, an extra binary).
+
+**Supersedes** D1 and D5 (storage); amends D4 (adapters may be Leña binaries) and D6 (incremental moves to Leña). Rules in `CLAUDE.md` still hold: nothing from the analyzed repository runs or configures Leña, and every Leña adapter passes a safety audit (WPL.4) before Al Dente runs it.

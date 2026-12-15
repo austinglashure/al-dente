@@ -25,6 +25,7 @@ This folder is the full plan for Al Dente, written for an Opus-class model worki
 | `docs/plan/10-security-and-deployment.md` | Security vetting and the deployment view. **Austin reviews this before Phase 6.** |
 | `docs/plan/11-dependencies.md` | The version-aware dependency graph. |
 | `docs/plan/12-state-machines.md` | Inferred state machines. |
+| `docs/plan/13-lena-integration.md` | Leña as graph generator and store (D13): mapping, upstream changes, cutover criterion. |
 | `docs/plan/phases/phase-NN.md` | Work packages for each phase, each with acceptance criteria. |
 
 ## How to run the work
@@ -38,7 +39,7 @@ This folder is the full plan for Al Dente, written for an Opus-class model worki
 
 These were the planner's calls. `docs/plan/decisions.md` has the reasoning.
 
-- Al Dente is a separate Rust project, not a fork of Leña. It borrows Leña's best idea (thin language adapters feeding one graph) and can import Leña's fact stream later.
+- Al Dente was planned as a separate Rust project from Leña (D1). Since 2026-12-15 (D13) Leña generates and stores the graph; see `13-lena-integration.md`.
 - The license is AGPL-3.0-only, matching Leña's `Cargo.toml`.
 - Clojure resolution uses clj-kondo as an external tool, run in a locked-down way, plus Al Dente's own parser pass.
 - Until Austin provides test repositories, acceptance runs against public stand-ins listed in `docs/plan/open-questions.md`.

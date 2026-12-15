@@ -1,5 +1,7 @@
 # Leña assessment
 
+> **Update 2026-12-15 (Leña 0.1.11, `origin/main` of 2026-11-12).** Since 0.1.6 Leña gained a fact validator, indexing reports, `@DIAG`/`@PROG` sidecars, `--dry-run`, import-aware Go resolution, rewritten Rust and Tree-sitter adapters and better docs output. Unchanged: the Clojure adapter's three buckets, `DefaultHasher` IDs in every adapter, `:call/status` never set, no retraction on re-index, Datalog built by interpolation, clj-kondo run with the repository's own config. Newly noted: `lena_core::config` loads `<ROOT>/.lena/lena.toml`, which chooses the adapter binaries to run. The relationship below is superseded by D13; see `13-lena-integration.md`.
+
 This answers the two open questions in the handoff: how much of the analysis Leña already covers, and what its export format is. It is based on reading the cloned copy (workspace version 0.1.6).
 
 ## What Leña is

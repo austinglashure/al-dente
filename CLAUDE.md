@@ -34,6 +34,7 @@ The plan lives in `docs/plan/`. `PROGRESS.md` says what is done and what is next
 
 ## Do not
 
-- Do not copy code from Leña. Its license allows it, but its adapters make choices this project rejects (see `docs/plan/01-lena-assessment.md`).
-- Do not add a database server, a cloud service or a required runtime other than `git` and `clj-kondo`.
+- Do not copy code from Leña into Al Dente; depend on its crates or send the change upstream (D13, `docs/plan/13-lena-integration.md`).
+- Never let the analyzed repository configure Leña: no `<ROOT>/.lena/lena.toml`, nothing written inside the analyzed tree. Run only Leña adapters cleared by the WPL.4 audit.
+- Do not add a database server, a cloud service or a required runtime other than `git`, `clj-kondo` and Leña's adapter binaries (MesoDB is embedded through `lena-core`).
 - Do not start a later phase to "get ahead". Scale, incremental analysis and new languages have their own phases.

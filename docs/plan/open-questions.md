@@ -18,7 +18,7 @@ None of these block Phase 0 or Phase 1. Each says when an answer is needed.
 
 ## Needed before Phase 1 starts (only if the answer is "no")
 
-2. **Leña relationship (decision D1).** The plan builds Al Dente as a separate project and does not depend on Leña's core. If working inside or on top of the coworker's project matters for reasons beyond the technical, say so before Phase 1.
+2. **Leña relationship.** Answered 2026-12-15: full cutover to Leña (D13). Original question: (decision D1) The plan builds Al Dente as a separate project and does not depend on Leña's core. If working inside or on top of the coworker's project matters for reasons beyond the technical, say so before Phase 1.
 
 ## Needed before Phase 6
 
