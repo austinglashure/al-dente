@@ -7,6 +7,7 @@ describe('parseViewPrefs', () => {
   });
   it('keeps a valid saved choice', () => {
     expect(parseViewPrefs('{"view":"namespaces","top":500}')).toEqual({ view: 'namespaces', top: 500 });
+    expect(parseViewPrefs('{"view":"symbols","top":100}')).toEqual({ view: 'symbols', top: 100 });
   });
   it('drops invalid parts and garbage', () => {
     expect(parseViewPrefs('{"view":"galaxy","top":7}')).toEqual({ view: 'units', top: 250 });

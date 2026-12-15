@@ -9,9 +9,10 @@ import { allPaths, checklistCsv, checklistMarkdown, checklistRows, craterCanvas,
 import { elkLayout } from './elkLayout';
 import { GraphView, type Highlight } from './GraphView';
 import type { CraterResult, GEdge, GNode } from './types';
+import type { SizePrefs } from './sizePrefs';
 
 /** What a crater is seeded from. */
-export type CraterRequest = { kind: 'seeds'; ids: string[]; label: string; direction: CraterQuery['direction'] } | { kind: 'trace'; text: string; label: string };
+export type CraterRequest = { kind: 'seeds'; ids: string[]; label: string } | { kind: 'trace'; text: string; label: string };
 
 interface Props {
   api: Api;
@@ -24,6 +25,8 @@ interface Props {
   edgeShown: (e: GEdge) => boolean;
   /** Changes whenever those filters change, to redraw. */
   filterVersion: string;
+  /** Node size and line width scales (the Display sliders). */
+  sizes: SizePrefs;
 }
 
 type Status = { kind: 'loading' } | { kind: 'layout'; nodes: number } | { kind: 'ready' } | { kind: 'error'; message: string };
@@ -42,12 +45,15 @@ function download(name: string, type: string, text: string): void {
 }
 
 /** The crater view.
- *  Example: `<CraterView api={api} request={{kind: 'seeds', ids: [id], label, direction: 'forward'}} … />`. */
-export function CraterView({ api, request, onClose, onSelect, nodeHidden, edgeShown, filterVersion }: Props) {
-  const [direction, setDirection] = useState<CraterQuery['direction']>(request.kind === 'seeds' ? request.direction : 'reverse');
-  const [depth, setDepth] = useState(6);
+ *  Example: `<CraterView api={api} request={{kind: 'seeds', ids: [id], label}} … />`. */
+export function CraterView({ api, request, onClose, onSelect, nodeHidden, edgeShown, filterVersion, sizes }: Props) {
+  // A node's crater starts as its direct callers and callees over every
+  // edge; a trace's crater keeps the wider reverse defaults it needs.
+  const seeds = request.kind === 'seeds';
+  const [direction, setDirection] = useState<CraterQuery['direction']>(seeds ? 'both' : 'reverse');
+  const [depth, setDepth] = useState(seeds ? 1 : 6);
   const [unlimited, setUnlimited] = useState(false);
-  const [minCertainty, setMinCertainty] = useState<CraterQuery['minCertainty']>('likely');
+  const [minCertainty, setMinCertainty] = useState<CraterQuery['minCertainty']>(seeds ? 'possible' : 'likely');
   const [result, setResult] = useState<CraterResult | null>(null);
   const [graph, setGraph] = useState<CraterGraph | null>(null);
   // The status of the request `key` names; a newer key means loading.
@@ -189,6 +195,7 @@ export function CraterView({ api, request, onClose, onSelect, nodeHidden, edgeSh
             onDeselect={() => setSelected(null)}
             onHover={setHovered}
             highlight={highlight}
+            sizes={sizes}
             testId="crater-canvas"
           />
         )}

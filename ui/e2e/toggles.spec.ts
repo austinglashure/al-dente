@@ -17,9 +17,9 @@ test.describe('hide Clojure core', () => {
     await expect(listed(page, 'ext:clj//clojure.core')).toBeVisible();
     await page.getByTestId('hide-core').check();
     await expect(listed(page, 'ext:clj//clojure.core')).toHaveCount(0);
-    // A function's neighbors list core functions one by one.
+    // Focusing a function lists its core callees one by one.
     await page.locator('[data-testid="node-list"] [data-node-id="clj:.//shop.core/checkout"]').click();
-    await page.getByTestId('details').locator('[data-action="neighbors"]').click();
+    await page.getByTestId('details').locator('[data-action="focus"]').click();
     await expect(listed(page, 'ext:clj//clojure.core/let')).toHaveCount(0);
     await page.getByTestId('hide-core').uncheck();
     await expect(listed(page, 'ext:clj//clojure.core/let')).toBeVisible();
@@ -40,14 +40,16 @@ test.describe('one filter set for every view', () => {
     await page.getByTestId('hide-externals').uncheck();
     await page.locator('[data-open="clj:.//shop.core"]').click();
     await listed(page, 'clj:.//shop.core/checkout').click();
-    await page.getByTestId('details').locator('[data-action="crater-forward"]').click();
+    await page.getByTestId('details').locator('[data-action="crater"]').click();
     const view = page.getByTestId('crater-view');
+    // The crater opens one step deep; six steps reach many core functions.
+    await page.getByTestId('crater-depth').fill('6');
     await expect(page.getByTestId('crater-summary')).toBeVisible();
     await expect(view).toHaveAttribute('data-hidden', '0');
     // No second, crater-only copy of the toggle.
     await expect(page.getByTestId('crater-hide-core')).toHaveCount(0);
     await page.getByTestId('hide-core').check();
-    // checkout's forward crater reaches let, format, swap!, str, … in clojure.core and cljs.core.
+    // checkout's crater reaches let, format, swap!, str, … in clojure.core and cljs.core.
     await expect.poll(async () => Number(await view.getAttribute('data-hidden'))).toBeGreaterThan(3);
     await page.getByTestId('hide-core').uncheck();
     await expect(view).toHaveAttribute('data-hidden', '0');

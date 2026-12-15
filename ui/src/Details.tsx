@@ -16,11 +16,10 @@ export interface Tools {
   expandHere: (id: string) => void;
   /** Collapses an aggregate expanded in place. */
   collapse: (id: string) => void;
-  neighbors: (id: string) => void;
   focus: (id: string) => void;
   follow: (id: string) => void;
   /** Opens the crater view seeded at a node. */
-  crater: (n: GNode, direction: 'forward' | 'reverse') => void;
+  crater: (n: GNode) => void;
   /** Removes a node from the canvas. */
   hide: (id: string) => void;
   /** Removes every other node of the same kind and subkind. */
@@ -125,23 +124,13 @@ export function Details({
           </button>
         )}
         {!aggregate && (
-          <button type="button" data-action="neighbors" onClick={() => tools.neighbors(n.id)} title="Add callers and callees to the canvas">
-            Show neighbors
-          </button>
-        )}
-        {!aggregate && (
           <button type="button" data-action="focus" onClick={() => tools.focus(n.id)} title="Show only this and its neighbors">
             Focus
           </button>
         )}
         {!directory && (
-          <button type="button" data-action="crater-forward" onClick={() => tools.crater(n, 'forward')} title="Everything this can reach">
-            Crater forward
-          </button>
-        )}
-        {!directory && (
-          <button type="button" data-action="crater-reverse" onClick={() => tools.crater(n, 'reverse')} title="Everything that can reach this: what to re-verify after changing it">
-            Crater reverse
+          <button type="button" data-action="crater" onClick={() => tools.crater(n)} title="Its callers and callees; widen the depth or change the direction in the crater view">
+            Crater
           </button>
         )}
         <button type="button" data-action="hide" onClick={() => tools.hide(n.id)} title="Remove it from the canvas">

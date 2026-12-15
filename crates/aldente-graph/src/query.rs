@@ -606,7 +606,7 @@ fn too_many_nodes(graph: &Graph, cache: &Cache, level: AggregationLevel, f: &Fil
 }
 
 /// The `n` nodes with the most calls in and out (invocation edges, each
-/// weighted by its rolled-up `count`; `requires` does not count), ties by
+/// weighted by its rolled-up `count`; `requires` and `contains` do not count), ties by
 /// ID, and the edges among them; at most [`MAX_NODES`] nodes, and the
 /// [`MAX_EDGES`] heaviest edges. `truncated` when anything was dropped.
 ///
@@ -614,7 +614,7 @@ fn too_many_nodes(graph: &Graph, cache: &Cache, level: AggregationLevel, f: &Fil
 pub fn top_by_calls(p: GraphPayload, n: usize) -> GraphPayload {
     let n = n.min(MAX_NODES);
     let weight = |e: &Edge| {
-        if e.kind == EdgeKind::Requires {
+        if matches!(e.kind, EdgeKind::Requires | EdgeKind::Contains) {
             0
         } else {
             e.count.unwrap_or(1)
@@ -1027,6 +1027,31 @@ mod tests {
             count: None,
             by_certainty: None,
         }
+    }
+
+    #[test]
+    fn top_by_calls_does_not_count_containment() {
+        // The namespace contains both functions (two edges); `total` makes
+        // one call. Only the call counts, so the namespace ranks last.
+        let ns = "clj:services/orders//orders.core";
+        let total = "clj:services/orders//orders.core/total";
+        let charge = "clj:services/orders//orders.core/charge!";
+        let p = GraphPayload {
+            nodes: vec![node(ns), node(total), node(charge)],
+            edges: vec![
+                edge(ns, total, EdgeKind::Contains, None),
+                edge(ns, charge, EdgeKind::Contains, None),
+                edge(total, charge, EdgeKind::Calls, Some(Certainty::Certain)),
+            ],
+            truncated: false,
+            aggregated: None,
+        };
+        let kept: BTreeSet<String> = top_by_calls(p, 2)
+            .nodes
+            .iter()
+            .map(|n| n.id.to_string())
+            .collect();
+        assert_eq!(kept, BTreeSet::from([charge.to_owned(), total.to_owned()]));
     }
 
     fn graph() -> Graph {

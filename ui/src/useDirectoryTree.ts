@@ -4,10 +4,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Api } from './api';
 import type { TreeDir } from './types';
+import type { View } from './viewPrefs';
 
 /** Tree state and folding.
  *  Example: `toggleDir('dir:services')` folds `services/`; again unfolds it. */
-export function useDirectoryTree(api: Api, view: 'units' | 'namespaces', fail: (e: unknown) => void) {
+export function useDirectoryTree(api: Api, view: View, fail: (e: unknown) => void) {
   const [tree, setTree] = useState<TreeDir | null>(null);
   // The tree as of now, for callbacks that run before a re-render (a
   // directory picked from search hands its tree over and selects at once).

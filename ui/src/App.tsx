@@ -29,7 +29,6 @@ import { useRepoInfo } from './useRepoInfo';
 import { useSelection } from './useSelection';
 import { useWorkspace } from './useWorkspace';
 import type { Op } from './workspace';
-import { WorkspacePanel } from './WorkspacePanel';
 import { layout, layoutPending, layoutRuns } from './layout';
 import { edgeShown, hidden, isAggregate, labelFor, newGraph, type HideOptions, type Levels } from './model';
 import { metricValues, nodeMeasures } from './overlay';
@@ -38,7 +37,10 @@ import type { GEdge, GNode, LibraryUsage, Payload } from './types';
 import { dirMembers } from './tree';
 import { type Point } from './treePlace';
 import { refoldCanvas } from './refold';
-import { loadViewPrefs, saveViewPrefs } from './viewPrefs';
+import { loadViewPrefs, saveViewPrefs, type View } from './viewPrefs';
+import { loadSizePrefs, saveSizePrefs, type SizePrefs } from './sizePrefs';
+import { SizeControls } from './SizeControls';
+import { symbolsOnly } from './symbolMap';
 
 /** The app. */
 export function App() {
@@ -64,16 +66,19 @@ export function App() {
   const [panels, setPanels] = usePanels();
   const [levels, setLevels] = useState<Levels>({ certain: true, likely: true, possible: true });
   const [initialPrefs] = useState(loadViewPrefs);
-  const [view, setView] = useState<'units' | 'namespaces'>(initialPrefs.view);
+  const [view, setView] = useState<View>(initialPrefs.view);
   const [top, setTop] = useState(initialPrefs.top);
   useEffect(() => saveViewPrefs({ view, top }), [view, top]);
+  const [sizes, setSizes] = useState<SizePrefs>(loadSizePrefs);
+  useEffect(() => saveSizePrefs(sizes), [sizes]);
   const { units, namespaceCount, spots, libs } = useRepoInfo(api, fail);
   const { tree, treeRef, collapsed, setCollapsed, collapsedRef, toggleDir, adoptTree } = useDirectoryTree(api, view, fail);
   const [crater, setCrater] = useState<CraterRequest | null>(null);
   const [traceOpen, setTraceOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [libUsage, setLibUsage] = useState<LibraryUsage | null>(null);
-  const [overlay, setOverlay] = useState<OverlayKind>('risk');
+  // No overlay by default (Austin, 2026-12-01): nodes are coloured by kind.
+  const [overlay, setOverlay] = useState<OverlayKind>('none');
   const [sizeBy, setSizeBy] = useState<Metric | null>(null);
   const [colorBy, setColorBy] = useState<Metric | null>(null);
   // Read at load time, so the root views (and the effect that loads the
@@ -116,7 +121,7 @@ export function App() {
     return (metric: string, id: string): number | undefined => byMetric.get(metric)?.get(id);
   }, [reports, filters.measures]);
 
-  /** The two root views: units (the default) and every namespace at once. */
+  /** The three root views: units (the default), every namespace, and the busiest symbols. */
   const roots = useMemo(() => {
     const fitted = ({ data, warnings }: { data: Payload; warnings: { code: string }[] }) => {
       if (data.truncated) setNotice('The graph was too large and has been truncated.');
@@ -137,6 +142,14 @@ export function App() {
               setNotice(`Showing the ${shown} busiest${of} namespaces (most calls in and out).`);
             }
             return data;
+          }),
+      } as Crumb,
+      symbols: {
+        label: 'Symbols',
+        load: () =>
+          api.symbolGraph(topRef.current).then(({ data }) => {
+            if (data.truncated) setNotice(`Showing the ${topRef.current} busiest symbols (most calls in and out).`);
+            return symbolsOnly(data);
           }),
       } as Crumb,
     };
@@ -183,7 +196,7 @@ export function App() {
   const mounted = useRef(false);
   useEffect(() => {
     if (!mounted.current) return;
-    if (view === 'namespaces') void show(roots.namespaces, []);
+    if (view !== 'units') void show(roots[view], []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [top]);
   useEffect(() => {
@@ -261,7 +274,7 @@ export function App() {
     renderer,
     apply,
     capture: () => ({ crumbs: crumbsRef.current, filters, hide, view }),
-    restore: (e: { crumbs: Crumb[]; filters: Filters; hide: HideOptions; view: 'units' | 'namespaces' }) => {
+    restore: (e: { crumbs: Crumb[]; filters: Filters; hide: HideOptions; view: View }) => {
       setCrumbs(e.crumbs);
       setFilters(e.filters);
       setHide(e.hide);
@@ -312,8 +325,8 @@ export function App() {
     [graph],
   );
 
-  const openCrater = useCallback((n: GNode, direction: 'forward' | 'reverse') => {
-    setCrater({ kind: 'seeds', ids: [n.id], label: labelFor(n), direction });
+  const openCrater = useCallback((n: GNode) => {
+    setCrater({ kind: 'seeds', ids: [n.id], label: labelFor(n) });
   }, []);
 
   const tools: Tools = {
@@ -321,7 +334,6 @@ export function App() {
     unfold: toggleDir,
     expandHere: (id) => void run({ op: 'expand', id }),
     collapse: (id) => void run({ op: 'collapse', id }),
-    neighbors: (id) => void run({ op: 'neighbors', id }),
     focus: (id) => void run({ op: 'focus', id }),
     follow,
     crater: openCrater,
@@ -485,23 +497,12 @@ export function App() {
           }}
           onOpen={open}
           overlays={
-            <OverlayControls overlay={overlay} onOverlay={setOverlay} sizeBy={sizeBy} onSizeBy={setSizeBy} colorBy={colorBy} onColorBy={setColorBy} />
-          }
-          workspace={
             <>
-              <WorkspacePanel
-                canUndo={ws.canUndo}
-                canRedo={ws.canRedo}
-                onUndo={ws.undo}
-                onRedo={ws.redo}
-                saved={ws.saved}
-                onSave={(name) => void ws.save(name)}
-                onLoad={(name) => void ws.load(name)}
-                onRemove={ws.remove}
-              />
-              <FilterPanel filters={filters} units={[...units.values()]} onChange={(f) => void run({ op: 'filters', filters: f })} />
+              <OverlayControls overlay={overlay} onOverlay={setOverlay} sizeBy={sizeBy} onSizeBy={setSizeBy} colorBy={colorBy} onColorBy={setColorBy} />
+              <SizeControls sizes={sizes} onSizes={setSizes} />
             </>
           }
+          filters={<FilterPanel filters={filters} units={[...units.values()]} onChange={(f) => void run({ op: 'filters', filters: f })} />}
           views={
             <>
               {/* Hotspots left the UI (Austin, 2026-11-20); HotspotList stays in Hotspots.tsx for a possible revisit. */}
@@ -523,6 +524,7 @@ export function App() {
             nodeHidden={craterNodeHidden}
             edgeShown={craterEdgeShown}
             filterVersion={JSON.stringify([hide, filters, levels])}
+            sizes={sizes}
           />
         ) : (
         <>
@@ -538,6 +540,10 @@ export function App() {
             setTop(n);
             setNotice(null);
           }}
+          canUndo={ws.canUndo}
+          canRedo={ws.canRedo}
+          onUndo={ws.undo}
+          onRedo={ws.redo}
           onPasteTrace={() => setTraceOpen(true)}
           onHelp={() => setHelpOpen(true)}
           panels={panels}
@@ -577,6 +583,7 @@ export function App() {
           highlight={marked.size > 0 ? { nodes: marked, edges: new Set<string>() } : libHighlight}
           styleOf={styleOf}
           semanticZoom
+          sizes={sizes}
           onRenderer={(s) => {
             renderer.current = s;
           }}

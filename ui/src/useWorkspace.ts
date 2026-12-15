@@ -1,18 +1,23 @@
 // The workspace in the running app: every canvas change is an `Op` that is
 // applied, logged and snapshotted, so it can be undone and redone; the log
 // and positions go to the URL hash after each change; a hash or a saved
-// name replays into the same view.
+// name replays into the same view. Each step is also a browser history
+// entry naming its snapshot, so the browser's (and the mouse's) back and
+// forward buttons undo and redo; the ↶ ↷ buttons go through that history too.
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { SerializedGraph } from 'graphology-types';
 import { batched, cloneExpansions, type Attachable, type Expansions } from './expansion';
 import { cancelLayout } from './layout';
 import type { CanvasGraph, EdgeAttrs, NodeAttrs } from './model';
-import { decode, encode, fromHash, record, redo as redoStep, toHash, undo as undoStep, type Op, type Timeline, type Workspace } from './workspace';
+import { viewKey } from './viewKey';
+import { decode, encode, fromHash, jumpTo, record, toHash, type Op, type Timeline, type Workspace } from './workspace';
 
 /** Everything needed to put the canvas back as it was. `E` is the app
  *  state outside the graph (breadcrumb, filters, hide toggles). */
 interface Snap<E> {
+  /** Names the snapshot in the browser history entry for it. */
+  id: string;
   ops: Op[];
   graph: SerializedGraph<NodeAttrs, EdgeAttrs>;
   expansions: Expansions;
@@ -60,6 +65,21 @@ function fresh(s: SerializedGraph<NodeAttrs, EdgeAttrs>): SerializedGraph<NodeAt
   };
 }
 
+let lastId = 0;
+/** A snapshot ID unique across reloads of this tab (history entries outlive them).
+ *  Example: `newId()` is `'lq3k9x-1'`. */
+function newId(): string {
+  lastId += 1;
+  return `${Date.now().toString(36)}-${lastId}`;
+}
+
+/** The snapshot ID a history entry names, if it is one of ours.
+ *  Example: `entryId({ aldente: 'lq3k9x-1' })` is `'lq3k9x-1'`; `entryId(null)` is `null`. */
+function entryId(state: unknown): string | null {
+  const id = (state as { aldente?: unknown } | null)?.aldente;
+  return typeof id === 'string' ? id : null;
+}
+
 /** The workspace controller.
  *  Example: `const ws = useWorkspace({ graph, expansions, renderer, apply, capture, restore, redraw, onNotice, version })`. */
 export function useWorkspace<E>(d: Deps<E>) {
@@ -72,9 +92,9 @@ export function useWorkspace<E>(d: Deps<E>) {
     deps.current = d;
   });
 
-  const snap = useCallback((): Snap<E> => {
+  const snap = useCallback((id: string = newId()): Snap<E> => {
     const { graph, expansions, capture } = deps.current;
-    return { ops: [...ops.current], graph: fresh(graph.export()), expansions: cloneExpansions(expansions), extra: capture() };
+    return { id, ops: [...ops.current], graph: fresh(graph.export()), expansions: cloneExpansions(expansions), extra: capture() };
   }, []);
 
   const current = useCallback((): Workspace => {
@@ -89,11 +109,11 @@ export function useWorkspace<E>(d: Deps<E>) {
    *  view, the hash is cleared. */
   const syncUrl = useCallback(async () => {
     if (ops.current.length <= 1) {
-      if (location.hash) history.replaceState(null, '', `${location.pathname}${location.search}`);
+      if (location.hash) history.replaceState(history.state, '', `${location.pathname}${location.search}`);
       return;
     }
     const { hash, stored } = await toHash(current(), localStorage);
-    history.replaceState(null, '', `${location.pathname}${location.search}${hash}`);
+    history.replaceState(history.state, '', `${location.pathname}${location.search}${hash}`);
     if (stored) deps.current.onNotice(`This view is too large for a link, so it is kept in this browser under the key ${stored}; the link works in this browser only.`);
   }, [current]);
 
@@ -106,17 +126,23 @@ export function useWorkspace<E>(d: Deps<E>) {
    *  recorded (the layout runs in a worker), so undo and redo would
    *  otherwise bring back the positions from before the layout. */
   const refreshPresent = useCallback(() => {
-    if (timeline.current) timeline.current = { ...timeline.current, present: snap() };
+    if (timeline.current) timeline.current = { ...timeline.current, present: snap(timeline.current.present.id) };
   }, [snap]);
 
-  /** Applies a step, logs it and makes it undoable. */
+  /** Applies a step and, if it changed what is on screen, logs it and makes
+   *  it undoable. A step that changed nothing (opening what is already open,
+   *  a request that failed) leaves the undo history and the URL alone. */
   const run = useCallback(
     async (op: Op) => {
       refreshPresent();
       await deps.current.apply(op);
+      const present = timeline.current?.present;
+      const after = snap();
+      if (present && viewKey(after) === viewKey(present)) return;
       ops.current.push(op);
-      const next = snap();
+      const next = { ...after, ops: [...ops.current] };
       timeline.current = timeline.current ? record(timeline.current, next, HISTORY) : { past: [], present: next, future: [] };
+      history.pushState({ aldente: next.id }, '', location.href);
       settle();
       void syncUrl();
     },
@@ -142,28 +168,26 @@ export function useWorkspace<E>(d: Deps<E>) {
     [syncUrl],
   );
 
+  /** One step back, through the browser history (the popstate handler below
+   *  does the work), so the browser's buttons and these stay in step. */
   const undo = useCallback(() => {
-    if (!timeline.current || timeline.current.past.length === 0) return;
-    refreshPresent();
-    timeline.current = undoStep(timeline.current);
-    restore(timeline.current.present);
-    settle();
-  }, [restore, settle, refreshPresent]);
+    if (timeline.current && timeline.current.past.length > 0) history.back();
+  }, []);
 
+  /** One step forward, through the browser history. */
   const redo = useCallback(() => {
-    if (!timeline.current || timeline.current.future.length === 0) return;
-    refreshPresent();
-    timeline.current = redoStep(timeline.current);
-    restore(timeline.current.present);
-    settle();
-  }, [restore, settle, refreshPresent]);
+    if (timeline.current && timeline.current.future.length > 0) history.forward();
+  }, []);
 
   /** Marks the current canvas as the start of history; `base` is the step
-   *  that drew it (the first view), kept so a replay starts from it too. */
+   *  that drew it (the first view), kept so a replay starts from it too. The
+   *  current browser history entry is named after it. */
   const start = useCallback(
     (base?: Op) => {
       if (base) ops.current = [base];
-      timeline.current = { past: [], present: snap(), future: [] };
+      const present = snap();
+      timeline.current = { past: [], present, future: [] };
+      history.replaceState({ aldente: present.id }, '', location.href);
       settle();
     },
     [snap, settle],
@@ -225,6 +249,32 @@ export function useWorkspace<E>(d: Deps<E>) {
     localStorage.setItem(SAVED, JSON.stringify(all));
     setSaved(Object.keys(all).sort());
   }, []);
+
+  // Back and forward (browser arrows, mouse buttons, ↶ ↷): move the timeline
+  // to the entry's snapshot. One that is no longer in memory (after a reload,
+  // or past the undo limit) is rebuilt from the entry's link.
+  useEffect(() => {
+    const onPop = (e: PopStateEvent) => {
+      const id = entryId(e.state);
+      if (id === null) return;
+      refreshPresent();
+      const t = timeline.current;
+      const moved = t ? jumpTo(t, id) : null;
+      if (moved) {
+        if (moved === t) return;
+        timeline.current = moved;
+        restore(moved.present);
+        settle();
+      } else {
+        // The first view has no link to rebuild from; reloading opens it.
+        void fromUrl().then((found) => {
+          if (!found) location.reload();
+        });
+      }
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [refreshPresent, restore, settle, fromUrl]);
 
   // Positions settle after the layout worker answers; keep the URL current.
   const { version } = d;

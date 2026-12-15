@@ -1,31 +1,23 @@
-// Undo and redo, and workspaces saved by name in this browser.
+// Workspaces saved by name in this browser. Out of the UI for now (Austin,
+// 2026-12-01): nothing renders this, but it and `useWorkspace`'s save, load
+// and remove stay so saving can come back. Undo and redo are in `CanvasBar`.
 
 import { useState } from 'react';
 
 interface Props {
-  canUndo: boolean;
-  canRedo: boolean;
-  onUndo: () => void;
-  onRedo: () => void;
   saved: string[];
   onSave: (name: string) => void;
   onLoad: (name: string) => void;
   onRemove: (name: string) => void;
 }
 
-/** The workspace section of the left panel.
- *  Example: `<WorkspacePanel canUndo canRedo={false} … />`. */
-export function WorkspacePanel(p: Props) {
+/** The name box, Save button and list of saved workspaces.
+ *  Example: `<SavedWorkspaces saved={['orders open']} onSave={…} onLoad={…} onRemove={…} />`. */
+export function SavedWorkspaces(p: Props) {
   const [name, setName] = useState('');
   return (
-    <fieldset className="workspace" data-testid="workspace">
-      <legend>Workspace</legend>
-      <button type="button" data-testid="undo" disabled={!p.canUndo} onClick={p.onUndo} title="Undo (Ctrl+Z)">
-        Undo
-      </button>{' '}
-      <button type="button" data-testid="redo" disabled={!p.canRedo} onClick={p.onRedo} title="Redo (Ctrl+Shift+Z)">
-        Redo
-      </button>
+    <fieldset className="saved-workspaces" data-testid="saved-workspaces-panel">
+      <legend>Saved views</legend>
       <form
         onSubmit={(e) => {
           e.preventDefault();

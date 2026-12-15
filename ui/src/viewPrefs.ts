@@ -1,8 +1,13 @@
 // Which overview the GUI opens on, remembered per browser like the panels.
 
-/** The overview and how many namespaces the global map shows. */
+/** The three overviews, one per level of analysis. */
+export type View = 'units' | 'namespaces' | 'symbols';
+
+const VIEWS: readonly View[] = ['units', 'namespaces', 'symbols'];
+
+/** The overview and how many namespaces or symbols the global maps show. */
 export interface ViewPrefs {
-  view: 'units' | 'namespaces';
+  view: View;
   top: number;
 }
 
@@ -19,7 +24,7 @@ export function parseViewPrefs(raw: string | null): ViewPrefs {
   try {
     const p = JSON.parse(raw ?? '{}') as Partial<ViewPrefs>;
     return {
-      view: p.view === 'namespaces' || p.view === 'units' ? p.view : DEFAULTS.view,
+      view: VIEWS.includes(p.view as View) ? (p.view as View) : DEFAULTS.view,
       top: (TOP_CHOICES as readonly number[]).includes(p.top as number) ? (p.top as number) : DEFAULTS.top,
     };
   } catch {

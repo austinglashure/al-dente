@@ -4,11 +4,16 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type Graph from 'graphology';
 import Sigma from 'sigma';
+import { createEdgeArrowProgram } from 'sigma/rendering';
 import { inBox, normalize, type Point } from './boxSelect';
 import { edgeHiddenAtZoom, labelHiddenAtZoom, zoomLevel } from './expansion';
 import { shownLabel } from './nodeLabel';
 import type { EdgeAttrs, NodeAttrs } from './model';
 import type { NodeStyle } from './overlay';
+import { zoomSizeRatio } from './zoomScale';
+import { arrowHead, type ArrowHead } from './arrowHead';
+import { drawLabelWithHalo } from './labelHalo';
+import { DEFAULT_SIZES, scaled, type SizePrefs } from './sizePrefs';
 
 /** Nodes and edges to emphasize; everything else is drawn faded. */
 export interface Highlight {
@@ -42,6 +47,8 @@ interface Props<N extends NodeAttrs, E extends EdgeAttrs> {
   styleOf?: ((id: string) => NodeStyle | null) | null;
   /** Hide light edges and function labels when zoomed out (the main canvas). */
   semanticZoom?: boolean;
+  /** Multipliers on node sizes and edge widths (the Display sliders). */
+  sizes?: SizePrefs;
   /** Called with an edge's key when it is clicked. */
   onEdgeClick?: (key: string) => void;
   /** Called with the visible nodes inside a Shift-drag box. */
@@ -73,6 +80,7 @@ export function GraphView<N extends NodeAttrs, E extends EdgeAttrs>({
   highlight = null,
   styleOf = null,
   semanticZoom = false,
+  sizes = DEFAULT_SIZES,
   onRenderer,
   onBoxSelect,
   onEdgeClick,
@@ -81,9 +89,9 @@ export function GraphView<N extends NodeAttrs, E extends EdgeAttrs>({
 }: Props<N, E>) {
   const container = useRef<HTMLDivElement>(null);
   const sigma = useRef<Sigma<N, E> | null>(null);
-  const handlers = useRef({ onSelect, onDoubleClick, onDeselect, onHover, isHidden, isEdgeHidden, selected, highlight, styleOf, semanticZoom });
+  const handlers = useRef({ onSelect, onDoubleClick, onDeselect, onHover, isHidden, isEdgeHidden, selected, highlight, styleOf, semanticZoom, sizes });
   useLayoutEffect(() => {
-    handlers.current = { onSelect, onDoubleClick, onDeselect, onHover, isHidden, isEdgeHidden, selected, highlight, styleOf, semanticZoom };
+    handlers.current = { onSelect, onDoubleClick, onDeselect, onHover, isHidden, isEdgeHidden, selected, highlight, styleOf, semanticZoom, sizes };
   });
   const rendererCallback = useRef(onRenderer);
   const boxCallback = useRef(onBoxSelect);
@@ -100,6 +108,8 @@ export function GraphView<N extends NodeAttrs, E extends EdgeAttrs>({
 
   useEffect(() => {
     if (!container.current) return;
+    /** Sigma's arrow edge program with these head proportions. */
+    const arrowProgram = (h: ArrowHead) => createEdgeArrowProgram<N, E>({ lengthToThicknessRatio: h.length, widenessToThicknessRatio: h.wideness });
     const s = new Sigma<N, E>(graph, container.current, {
       allowInvalidContainer: true,
       renderEdgeLabels: false,
@@ -107,6 +117,9 @@ export function GraphView<N extends NodeAttrs, E extends EdgeAttrs>({
       enableEdgeEvents: edgeCallback.current !== undefined,
       defaultEdgeType: 'arrow',
       labelRenderedSizeThreshold: 6,
+      zoomToSizeRatioFunction: zoomSizeRatio,
+      defaultDrawNodeLabel: drawLabelWithHalo,
+      edgeProgramClasses: { arrow: arrowProgram(arrowHead(1)) },
       nodeReducer: (id, attrs) => {
         const h = handlers.current;
         const faded = h.highlight !== null && !h.highlight.nodes.has(id);
@@ -115,7 +128,7 @@ export function GraphView<N extends NodeAttrs, E extends EdgeAttrs>({
         return {
           ...attrs,
           ...(st?.color ? { color: st.color } : {}),
-          ...(st?.size ? { size: st.size } : {}),
+          size: scaled(st?.size ?? attrs.size, (h.sizes ?? DEFAULT_SIZES).node),
           label: shownLabel(attrs.label ?? '', { quiet, faded, hovered: id === hovered.current, mark: st?.mark, pinned: attrs.pinned }),
           hidden: h.isHidden(id),
           highlighted: id === h.selected || ((h.highlight?.strongNodes ?? h.highlight?.nodes)?.has(id) ?? false),
@@ -126,18 +139,30 @@ export function GraphView<N extends NodeAttrs, E extends EdgeAttrs>({
         const h = handlers.current;
         const faded = h.highlight !== null && !h.highlight.edges.has(key);
         const strong = h.highlight?.strongEdges?.has(key) ?? false;
+        const size = scaled(attrs.size, (h.sizes ?? DEFAULT_SIZES).edge);
         return {
           ...attrs,
+          size,
           hidden: h.isEdgeHidden(key) || (h.semanticZoom && edgeHiddenAtZoom(attrs.edge, zoom.current)),
           ...(faded ? { color: FADED_EDGE } : {}),
-          ...(strong ? { color: STRONG_EDGE, size: Math.max(attrs.size * 2, 3) } : {}),
+          ...(strong ? { color: STRONG_EDGE, size: Math.max(size * 2, 3) } : {}),
         };
       },
     });
     const camera = s.getCamera();
     zoom.current = zoomLevel(camera.ratio);
     container.current.setAttribute('data-zoom-level', String(zoom.current));
+    // Arrowheads grow a little as the camera zooms in; the program is only
+    // rebuilt when `arrowHead` crosses a step.
+    let head = arrowHead(1);
+    container.current.setAttribute('data-arrow-length', String(head.length));
     camera.on('updated', (state) => {
+      const nextHead = arrowHead(state.ratio);
+      if (nextHead.length !== head.length) {
+        head = nextHead;
+        container.current?.setAttribute('data-arrow-length', String(head.length));
+        s.setSetting('edgeProgramClasses', { ...s.getSetting('edgeProgramClasses'), arrow: arrowProgram(head) });
+      }
       const level = zoomLevel(state.ratio);
       if (level === zoom.current) return;
       zoom.current = level;
@@ -191,7 +216,7 @@ export function GraphView<N extends NodeAttrs, E extends EdgeAttrs>({
 
   useEffect(() => {
     sigma.current?.refresh();
-  }, [version, selected, highlight, styleOf]);
+  }, [version, selected, highlight, styleOf, sizes]);
 
   return (
     <div
@@ -201,6 +226,8 @@ export function GraphView<N extends NodeAttrs, E extends EdgeAttrs>({
       data-visible-edges={visibleEdges}
       data-highlighted={highlight ? highlight.nodes.size : 0}
       data-strong-edges={highlight?.strongEdges?.size ?? 0}
+      data-node-scale={sizes.node}
+      data-edge-scale={sizes.edge}
       {...Object.fromEntries(Object.entries(data).map(([k, v]) => [`data-${k}`, v]))}
     />
   );

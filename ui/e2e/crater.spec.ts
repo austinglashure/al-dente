@@ -26,13 +26,18 @@ test.describe('crater views on clj-mini', () => {
     await page.goto(server.url);
     await expect(listed(page, 'clj:.//shop.core')).toBeVisible();
     await selectBySearch(page, 'half-off', 'clj:.//shop.pricing/half-off');
-    await page.getByTestId('details').locator('[data-action="crater-forward"]').click();
+    await page.getByTestId('details').locator('[data-action="crater"]').click();
 
+    // One crater button: both directions, one step, every edge.
     const view = page.getByTestId('crater-view');
-    await expect(view).toHaveAttribute('data-direction', 'forward');
+    await expect(view).toHaveAttribute('data-direction', 'both');
+    await expect(page.getByTestId('crater-depth')).toHaveValue('1');
+    await expect(page.getByTestId('crater-certainty')).toHaveValue('possible');
     await expect(page.getByTestId('crater-summary')).toBeVisible();
-    const forwardNodes = Number(await view.getAttribute('data-nodes'));
-    expect(forwardNodes).toBeGreaterThan(0);
+    expect(Number(await view.getAttribute('data-nodes'))).toBeGreaterThan(0);
+    await expect(page.getByTestId('details').locator('[data-action="neighbors"]')).toHaveCount(0);
+    await expect(page.getByTestId('details').locator('[data-action="crater-forward"]')).toHaveCount(0);
+    await expect(page.getByTestId('details').locator('[data-action="crater-reverse"]')).toHaveCount(0);
 
     await page.getByTestId('crater-direction').selectOption('reverse');
     await expect(view).toHaveAttribute('data-direction', 'reverse');
@@ -144,7 +149,8 @@ test.describe('a large crater', () => {
       }).observe(document.body, { childList: true, subtree: true });
     });
     await selectBySearch(page, 'f0', 'clj:.//big.n0/f0');
-    await page.getByTestId('details').locator('[data-action="crater-forward"]').click();
+    await page.getByTestId('details').locator('[data-action="crater"]').click();
+    await page.getByTestId('crater-direction').selectOption('forward');
     await page.getByTestId('crater-unlimited').check();
     await expect(page.getByTestId('layout-status')).toBeVisible();
     // While ELK runs, the page still answers.

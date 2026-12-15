@@ -1,5 +1,5 @@
 // Overlay state (which overlay, measure bindings) and its controls. The
-// reports load once per session; risk is the default picture.
+// reports load once per session; no overlay is the default picture.
 
 import { useEffect, useMemo, useState } from 'react';
 import type { Api } from './api';
@@ -91,7 +91,7 @@ export function OverlayControls(p: ControlsProps) {
   return (
     <fieldset className="legend overlays" data-testid="overlays">
       <legend>Overlay</legend>
-      <label title="Risk: heavily used and poorly tested code is darkest (the default picture). Coverage: estimated test coverage. Churn: how often code changed.">
+      <label title="Risk: heavily used and poorly tested code is darkest. Coverage: estimated test coverage. Churn: how often code changed.">
         Show{' '}
         <select data-testid="overlay" value={p.overlay} onChange={(e) => p.onOverlay(e.target.value as OverlayKind)}>
           <option value="risk">risk (what should worry me)</option>

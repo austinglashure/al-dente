@@ -123,6 +123,8 @@ export class Api {
 
   snapshot = () => this.json<SnapshotOverview>('snapshot');
   graph = () => this.envelope<Payload>('graph');
+  /** The `top` busiest symbols in the repository (most calls in and out). */
+  symbolGraph = (top: number) => this.envelope<Payload>('graph', { level: 'symbol', top });
   /** The repository's directory tree. */
   tree = () => this.json<TreeDir>('tree');
   /** The repository's code at the tree's resolution: each collapsed

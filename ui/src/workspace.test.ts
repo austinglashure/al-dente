@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decode, encode, fromHash, record, redo, toHash, undo, URL_LIMIT, type Workspace } from './workspace';
+import { decode, encode, fromHash, jumpTo, record, redo, toHash, undo, URL_LIMIT, type Workspace } from './workspace';
 
 /** An in-memory stand-in for localStorage. */
 function memoryStorage() {
@@ -72,5 +72,19 @@ describe('timeline', () => {
     let t = { past: [] as number[], present: 0, future: [] as number[] };
     for (let s = 1; s <= 10; s += 1) t = record(t, s, 3);
     expect(t.past).toEqual([7, 8, 9]);
+  });
+});
+
+describe('jumpTo', () => {
+  const t = { past: [{ id: 'a' }, { id: 'b' }], present: { id: 'c' }, future: [{ id: 'd' }, { id: 'e' }] };
+  it('undoes back to an earlier state', () => {
+    expect(jumpTo(t, 'a')).toEqual({ past: [], present: { id: 'a' }, future: [{ id: 'b' }, { id: 'c' }, { id: 'd' }, { id: 'e' }] });
+  });
+  it('redoes forward to a later state', () => {
+    expect(jumpTo(t, 'e')).toEqual({ past: [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }], present: { id: 'e' }, future: [] });
+  });
+  it('stays put on the present and gives null for a state it does not hold', () => {
+    expect(jumpTo(t, 'c')).toBe(t);
+    expect(jumpTo(t, 'zz')).toBeNull();
   });
 });

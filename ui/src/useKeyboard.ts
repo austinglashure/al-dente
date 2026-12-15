@@ -14,7 +14,7 @@ interface Keys {
   /** Whether an aggregate is expanded in place now. */
   isExpanded: (id: string) => boolean;
   deselect: () => void;
-  openCrater: (n: GNode, direction: 'forward' | 'reverse') => void;
+  openCrater: (n: GNode) => void;
 }
 
 /** Installs the shortcuts on the window for as long as the component lives.
@@ -54,7 +54,7 @@ export function useKeyboard({ details, follow, run, isExpanded, deselect, openCr
           void run({ op: 'focus', id });
           break;
         case 'c':
-          openCrater(d.node, 'forward');
+          openCrater(d.node);
           break;
         default:
           return;

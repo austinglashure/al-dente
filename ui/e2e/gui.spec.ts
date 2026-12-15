@@ -273,7 +273,8 @@ test.describe('global namespace map', () => {
 
       await page.getByTestId('view-namespaces').click();
       await expect(page.getByTestId('view-namespaces')).toHaveAttribute('aria-pressed', 'true');
-      await expect(page.getByTestId('breadcrumb')).toContainText('All namespaces');
+      await expect(page.getByTestId('breadcrumb')).toContainText('Namespaces');
+      await expect(page.getByTestId('view-namespaces')).toHaveText('Namespaces');
       // The left panel is the directory tree, fully expanded.
       await expect(inTree(page, 'clj:services/orders//orders.core')).toBeVisible();
       await expect(inTree(page, 'clj:services/billing//billing.core')).toBeVisible();
@@ -287,6 +288,34 @@ test.describe('global namespace map', () => {
       await page.getByTestId('view-units').click();
       await expect(listed(page, 'unit:services/orders')).toBeVisible();
       await expect(page.getByTestId('top')).toHaveCount(0);
+    } finally {
+      server.close();
+    }
+  });
+});
+
+test.describe('global symbol map', () => {
+  test('a third button shows the busiest symbols across the repository', async ({ page }) => {
+    const server = await startServer('mono-mini');
+    try {
+      const requests = guardNetwork(page);
+      await page.goto(server.url);
+      await expect(listed(page, 'unit:services/orders')).toBeVisible();
+      await page.getByTestId('view-symbols').click();
+      await expect(page.getByTestId('view-symbols')).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByTestId('view-units')).toHaveAttribute('aria-pressed', 'false');
+      await expect(page.getByTestId('breadcrumb')).toContainText('Symbols');
+      // Functions from different units on one map, in the node list (no tree).
+      await expect(listed(page, 'clj:services/orders//orders.core/total')).toBeVisible();
+      await expect(listed(page, 'clj:libs/common//common.util/sum')).toBeVisible();
+      await expect(listed(page, 'unit:services/orders')).toHaveCount(0);
+      // The Top selector caps symbols too.
+      await page.getByTestId('top').selectOption('100');
+      await expect.poll(() => requests.some((u) => u.includes('level=symbol') && u.includes('top=100'))).toBe(true);
+      // Remembered across a reload.
+      await page.reload();
+      await expect(page.getByTestId('view-symbols')).toHaveAttribute('aria-pressed', 'true');
+      await expect(listed(page, 'clj:services/orders//orders.core/total')).toBeVisible();
     } finally {
       server.close();
     }
@@ -577,6 +606,124 @@ test.describe('rankings', () => {
       const id = await first.getAttribute('data-node-id');
       await first.click();
       await expect(page.getByTestId('details').locator('.id')).toHaveText(id ?? '');
+    } finally {
+      server.close();
+    }
+  });
+});
+
+test.describe('breadcrumb', () => {
+  test('opening the same namespace again does not add a level; an earlier one goes back to it', async ({ page }) => {
+    const server = await startServer('clj-mini');
+    try {
+      await page.goto(server.url);
+      const crumbs = page.locator('[data-testid="breadcrumb"] > span:not([class])');
+      const open = async (query: string, id: string) => {
+        await page.getByTestId('search').fill(query);
+        await page.getByTestId('search').press('Enter');
+        await page.locator(`[data-testid="results"] [data-node-id="${id}"]`).click();
+        await page.getByTestId('details').locator('[data-action="open"]').click();
+      };
+      await open('shop.core', 'clj:.//shop.core');
+      await expect(crumbs).toHaveCount(2);
+      await open('shop.core', 'clj:.//shop.core');
+      await open('shop.core', 'clj:.//shop.core');
+      await expect(crumbs).toHaveCount(2);
+      await open('shop.pricing', 'clj:.//shop.pricing');
+      await expect(crumbs).toHaveCount(3);
+      await open('shop.core', 'clj:.//shop.core');
+      await expect(crumbs).toHaveCount(2);
+      await expect(crumbs.last()).toContainText('shop.core');
+    } finally {
+      server.close();
+    }
+  });
+
+  test('opening what is already open is not an undo step', async ({ page }) => {
+    const server = await startServer('clj-mini');
+    try {
+      await page.goto(server.url);
+      const crumbs = page.locator('[data-testid="breadcrumb"] > span:not([class])');
+      // shop.core is on the units canvas of clj-mini (one unit, its namespaces).
+      await page.locator('[data-testid="node-list"] [data-node-id="clj:.//shop.core"]').click();
+      await expect(page.getByTestId('undo')).toBeDisabled();
+      const openButton = page.getByTestId('details').locator('[data-action="open"]');
+      await openButton.click();
+      await expect(crumbs).toHaveCount(2);
+      await openButton.click();
+      await openButton.click();
+      await expect(crumbs).toHaveCount(2);
+      // One undo goes back to the start: the repeats recorded nothing.
+      await page.getByTestId('undo').click();
+      await expect(crumbs).toHaveCount(1);
+      await expect(page.getByTestId('undo')).toBeDisabled();
+    } finally {
+      server.close();
+    }
+  });
+});
+
+test.describe('undo and redo', () => {
+  test('stay in the same place whatever the breadcrumb and view', async ({ page }) => {
+    const server = await startServer('mono-mini');
+    try {
+      await page.goto(server.url);
+      await expect(listed(page, 'unit:services/orders')).toBeVisible();
+      const where = async () => {
+        const u = await page.getByTestId('undo').boundingBox();
+        const r = await page.getByTestId('redo').boundingBox();
+        return [u?.x, u?.y, r?.x, r?.y];
+      };
+      const start = await where();
+      // A deeper breadcrumb.
+      await listed(page, 'unit:services/orders').click();
+      await page.getByTestId('details').locator('[data-action="open"]').click();
+      await expect(page.locator('[data-testid="breadcrumb"] > span:not([class])')).toHaveCount(2);
+      expect(await where()).toEqual(start);
+      // Views with and without the Top selector.
+      await page.getByTestId('view-namespaces').click();
+      await expect(page.getByTestId('top')).toBeVisible();
+      expect(await where()).toEqual(start);
+      await page.getByTestId('view-symbols').click();
+      expect(await where()).toEqual(start);
+    } finally {
+      server.close();
+    }
+  });
+
+  test('the browser back and forward buttons undo and redo, in step with the ↶ ↷ buttons', async ({ page }) => {
+    const server = await startServer('mono-mini');
+    try {
+      await page.goto(server.url);
+      await expect(listed(page, 'unit:services/orders')).toBeVisible();
+      const crumbs = page.locator('[data-testid="breadcrumb"] > span:not([class])');
+      await listed(page, 'unit:services/orders').click();
+      await page.getByTestId('details').locator('[data-action="open"]').click();
+      await expect(crumbs).toHaveCount(2);
+      await listed(page, 'clj:services/orders//orders.core').click();
+      await page.getByTestId('details').locator('[data-action="open"]').click();
+      await expect(crumbs).toHaveCount(3);
+
+      await page.goBack();
+      await expect(crumbs).toHaveCount(2);
+      await page.goBack();
+      await expect(crumbs).toHaveCount(1);
+      await expect(page.getByTestId('undo')).toBeDisabled();
+      await page.goForward();
+      await expect(crumbs).toHaveCount(2);
+      // The buttons move through the same history.
+      await page.getByTestId('redo').click();
+      await expect(crumbs).toHaveCount(3);
+      await page.getByTestId('undo').click();
+      await expect(crumbs).toHaveCount(2);
+      await page.goForward();
+      await expect(crumbs).toHaveCount(3);
+      // Back after a reload (nothing in memory) rebuilds the earlier view from its link.
+      await page.reload();
+      await expect(crumbs).toHaveCount(3);
+      await page.goBack();
+      await expect(crumbs).toHaveCount(2);
+      await expect(crumbs.last()).toContainText('orders');
     } finally {
       server.close();
     }

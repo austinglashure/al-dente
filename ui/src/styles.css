@@ -32,7 +32,7 @@ pre { background: #f6f6f6; padding: 8px; overflow: auto; font-size: 0.8rem; }
 .facts dd { margin: 0; }
 .splitter { cursor: col-resize; background: #eee; }
 .splitter:hover, .splitter:focus { background: #c6dbef; outline: none; }
-.breadcrumb { display: flex; align-items: center; gap: 4px; }
+.breadcrumb { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 .panel-toggles { margin-left: auto; display: flex; gap: 10px; }
 .view-switch { margin-left: 16px; display: inline-flex; border: 1px solid #ccc; border-radius: 4px; overflow: hidden; }
 .view-switch button { padding: 1px 8px; font-size: 0.85rem; border: none; background: #fff; }
@@ -66,6 +66,8 @@ pre { background: #f6f6f6; padding: 8px; overflow: auto; font-size: 0.8rem; }
 .tree li.file { padding-left: 1.2em; }
 .tree li.file.not-analyzed span { font-style: italic; }
 .paste-trace, .help-button { margin-left: 12px; font-size: 0.85rem; border: 1px solid #c6dbef !important; border-radius: 4px; padding: 1px 8px !important; }
+.undo-redo { margin-right: 12px; display: inline-flex; gap: 4px; flex: none; align-self: flex-start; }
+.undo-redo button { font-size: 0.85rem; border: 1px solid #ccc !important; border-radius: 4px; padding: 1px 8px !important; }
 .crater-view { display: flex; flex-direction: column; height: 100%; }
 .crater-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 6px 12px; border-bottom: 1px solid #ddd; background: #fafafa; }
 .crater-bar label { display: inline-flex; align-items: center; gap: 4px; margin: 0; font-size: 0.85rem; }
@@ -95,7 +97,8 @@ pre { background: #f6f6f6; padding: 8px; overflow: auto; font-size: 0.8rem; }
 .strong-path { color: #08519c; font-weight: bold; }
 
 /* Overlays, hotspots, cycles, measures (WP4.6). */
-.overlays label { display: flex; align-items: center; gap: 6px; margin: 3px 0; font-size: 0.85rem; }
+.overlays label, .sizes label { display: flex; align-items: center; gap: 6px; margin: 3px 0; font-size: 0.85rem; }
+.sizes input[type="range"] { flex: 1; min-width: 0; }
 .overlays select { flex: 1; min-width: 0; }
 .overlay-legend { line-height: 1.6; }
 .swatch-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: middle; margin: 0 2px 0 6px; }
@@ -154,7 +157,7 @@ pre { background: #f6f6f6; padding: 8px; overflow: auto; font-size: 0.8rem; }
   display: inline-block;
   margin-right: 8px;
 }
-.workspace form {
+.saved-workspaces form {
   margin-top: 4px;
 }
 

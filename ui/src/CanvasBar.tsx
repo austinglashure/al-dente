@@ -1,8 +1,9 @@
-// The bar above the canvas: the breadcrumb of what is open, the overview
-// switch, the Top selector, "Paste trace", Help and the panel toggles.
+// The bar above the canvas: undo and redo (always first, so they never
+// move), the breadcrumb of what is open, the overview switch, the Top selector, "Paste trace", Help and the
+// panel toggles.
 
 import type { Panels } from './panels';
-import { TOP_CHOICES } from './viewPrefs';
+import { TOP_CHOICES, type View } from './viewPrefs';
 
 /** One level of the breadcrumb, as the bar sees it. */
 export interface CrumbLabel {
@@ -13,10 +14,14 @@ interface Props {
   crumbs: CrumbLabel[];
   /** Goes back to crumb `i`. */
   onCrumb: (i: number) => void;
-  view: 'units' | 'namespaces';
-  onView: (next: 'units' | 'namespaces') => void;
+  view: View;
+  onView: (next: View) => void;
   top: number;
   onTop: (n: number) => void;
+  canUndo: boolean;
+  canRedo: boolean;
+  onUndo: () => void;
+  onRedo: () => void;
   onPasteTrace: () => void;
   onHelp: () => void;
   panels: Panels;
@@ -28,6 +33,15 @@ interface Props {
 export function CanvasBar(p: Props) {
   return (
     <nav className="breadcrumb" data-testid="breadcrumb" aria-label="What is open">
+      {/* First in the bar, so nothing before it can move it. */}
+      <span className="undo-redo" role="group" aria-label="History">
+        <button type="button" data-testid="undo" disabled={!p.canUndo} onClick={p.onUndo} title="Undo (Ctrl+Z)" aria-label="Undo">
+          ↶
+        </button>
+        <button type="button" data-testid="redo" disabled={!p.canRedo} onClick={p.onRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">
+          ↷
+        </button>
+      </span>
       {p.crumbs.map((c, i) => (
         <span key={`${i}-${c.label}`}>
           {i > 0 && <span className="muted"> › </span>}
@@ -51,11 +65,20 @@ export function CanvasBar(p: Props) {
           onClick={() => p.onView('namespaces')}
           title="Every namespace in the repository on one map (no externals)"
         >
-          All namespaces
+          Namespaces
+        </button>
+        <button
+          type="button"
+          data-testid="view-symbols"
+          aria-pressed={p.view === 'symbols'}
+          onClick={() => p.onView('symbols')}
+          title="The busiest functions and vars in the repository on one map"
+        >
+          Symbols
         </button>
       </span>
-      {p.view === 'namespaces' && (
-        <label className="top-select" title="How many namespaces to show, busiest first">
+      {p.view !== 'units' && (
+        <label className="top-select" title={`How many ${p.view} to show, busiest first`}>
           Top{' '}
           <select data-testid="top" value={p.top} onChange={(e) => p.onTop(Number(e.target.value))}>
             {TOP_CHOICES.map((n) => (

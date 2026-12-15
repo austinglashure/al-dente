@@ -34,6 +34,12 @@ test.describe('pruning workspace (WP5.3)', () => {
   test('six steps, undo to the start, redo, and a reload from the URL give the same view', async ({ page }) => {
     await page.goto(server.url);
     await expect(listed(page, 'unit:services/orders')).toBeVisible();
+    // Undo and redo sit in the bar above the canvas; the left panel has no
+    // Workspace box, and saving views by name is out of the UI for now.
+    await expect(page.getByTestId('breadcrumb').getByTestId('undo')).toBeVisible();
+    await expect(page.getByTestId('breadcrumb').getByTestId('redo')).toBeVisible();
+    await expect(page.getByTestId('workspace')).toHaveCount(0);
+    await expect(page.getByTestId('workspace-name')).toHaveCount(0);
     const details = page.getByTestId('details');
     const steps = [await view(page)];
     const select = async (id: string) => {
@@ -112,7 +118,9 @@ test.describe('pruning workspace (WP5.3)', () => {
     expect((await view(page)).listed).toEqual(before.listed);
   });
 
-  test('a saved workspace loads by name', async ({ page }) => {
+  // Saving views by name is out of the UI for now (Austin, 2026-12-01); its
+  // code stays, so this comes back with it.
+  test.skip('a saved workspace loads by name', async ({ page }) => {
     await page.goto(server.url);
     await expect(listed(page, 'unit:services/orders')).toBeVisible();
     await listed(page, 'unit:services/orders').click();

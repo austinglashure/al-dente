@@ -8,9 +8,12 @@ import { applyPage, batched, collapse, nextOffset, type Attachable, type Expansi
 import { layout } from './layout';
 import { dropNodes, labelFor, mergePayload, type CanvasGraph } from './model';
 import type { GNode, Payload } from './types';
+import { openStep } from './crumbs';
 
 /** One level of the breadcrumb: its label and how to load its canvas. */
 export interface Crumb {
+  /** The node this level opened, so it is never opened twice in one path. */
+  id?: string;
   label: string;
   load: () => Promise<Payload>;
 }
@@ -55,10 +58,26 @@ export function useCanvasOps({ api, graph, renderer, expansions, crumbsRef, setC
     [graph, renderer, expansions, setCrumbs, setFirstShown, setError, relayout, redraw, fail],
   );
 
+  /** For a node already in the path: nothing if it is the open level, else
+   *  back to its level. `null` when it is not in the path. */
+  const reopen = useCallback(
+    (id: string): Promise<void> | null => {
+      const step = openStep(crumbsRef.current, id);
+      if (step.kind === 'new') return null;
+      if (step.kind === 'here') return Promise.resolve();
+      const crumbs = crumbsRef.current;
+      const target = crumbs[step.to];
+      return target ? show(target, crumbs.slice(0, step.to)) : null;
+    },
+    [crumbsRef, show],
+  );
+
   /** Opens a unit (its namespaces) or a namespace (its functions, with the
    *  namespaces it talks to as context) on a canvas of its own. */
   const openOnCanvas = useCallback(
     (id: string): Promise<void> => {
+      const again = reopen(id);
+      if (again) return again;
       const n: GNode = graph.hasNode(id)
         ? graph.getNodeAttribute(id, 'node')
         : id.startsWith('dir:')
@@ -77,9 +96,9 @@ export function useCanvasOps({ api, graph, renderer, expansions, crumbsRef, setC
             return { ...p, nodes: [...p.nodes, ...context.filter((c) => ends.has(c.id))] };
           });
       }
-      return show({ label: labelFor(n), load }, crumbsRef.current);
+      return show({ id, label: labelFor(n), load }, crumbsRef.current);
     },
-    [api, graph, show, crumbsRef],
+    [api, graph, show, crumbsRef, reopen],
   );
 
   // Aggregates with a page request in flight: a second click meanwhile is
@@ -149,10 +168,12 @@ export function useCanvasOps({ api, graph, renderer, expansions, crumbsRef, setC
 
   const focusOn = useCallback(
     (id: string): Promise<void> => {
+      const again = reopen(`focus:${id}`);
+      if (again) return again;
       const label = graph.hasNode(id) ? labelFor(graph.getNodeAttribute(id, 'node')) : id;
-      return show({ label: `${label} (focus)`, load: () => api.neighborhood(id) }, crumbsRef.current);
+      return show({ id: `focus:${id}`, label: `${label} (focus)`, load: () => api.neighborhood(id) }, crumbsRef.current);
     },
-    [api, graph, show, crumbsRef],
+    [api, graph, show, crumbsRef, reopen],
   );
 
   return { show, openOnCanvas, expandHere, collapseHere, drop, neighbors, focusOn };

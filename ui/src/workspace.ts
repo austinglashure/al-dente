@@ -5,11 +5,12 @@
 // timeline.
 
 import type { Filters } from './filters';
+import type { View } from './viewPrefs';
 
 /** One step that changes the canvas. Replaying the steps on the same
  *  snapshot rebuilds the view. */
 export type Op =
-  | { op: 'view'; view: 'units' | 'namespaces' }
+  | { op: 'view'; view: View }
   | { op: 'open'; id: string }
   | { op: 'focus'; id: string }
   | { op: 'expand'; id: string }
@@ -170,4 +171,24 @@ export function undo<S>(t: Timeline<S>): Timeline<S> {
 export function redo<S>(t: Timeline<S>): Timeline<S> {
   const [next, ...rest] = t.future;
   return next === undefined ? t : { past: [...t.past, t.present], present: next, future: rest };
+}
+
+/** The timeline moved to the state with this ID, by as many undos or redos
+ *  as it takes; the same timeline when it is the present, `null` when the
+ *  timeline does not hold it.
+ *  Example: with past `[a, b]`, present `c`, `jumpTo(t, 'a')` has present `a`
+ *  and future `[b, c]`. */
+export function jumpTo<S extends { id: string }>(t: Timeline<S>, id: string): Timeline<S> | null {
+  if (t.present.id === id) return t;
+  const back = t.past.findIndex((s) => s.id === id);
+  if (back !== -1) {
+    const target = t.past[back] as S;
+    return { past: t.past.slice(0, back), present: target, future: [...t.past.slice(back + 1), t.present, ...t.future] };
+  }
+  const ahead = t.future.findIndex((s) => s.id === id);
+  if (ahead !== -1) {
+    const target = t.future[ahead] as S;
+    return { past: [...t.past, t.present, ...t.future.slice(0, ahead)], present: target, future: t.future.slice(ahead + 1) };
+  }
+  return null;
 }
