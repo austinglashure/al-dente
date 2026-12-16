@@ -22,6 +22,11 @@ allow = [
     "Unicode-3.0",
     "Unicode-DFS-2016",
     "MPL-2.0",
+    # Brought in by mesodb-core under lena-core (D13); allowed by Austin 2026-12-15.
+    # ar_archive_writer, a build dependency of psm (pest -> mesodb-core).
+    "Apache-2.0 WITH LLVM-exception",
+    # libbz2-rs-sys (datafusion's compression -> mesodb-core).
+    "bzip2-1.0.6",
 ]
 confidence-threshold = 0.93
 # The list is the plan's, allowed ahead of need; don't warn about unused entries.
