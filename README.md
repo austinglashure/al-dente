@@ -70,6 +70,7 @@ Golden files live under `fixtures/<name>/golden/`. After an intended change, rev
 | `crates/aldente-adapter` | the `Adapter` trait and fact types |
 | `crates/aldente-clj` | Clojure and ClojureScript adapter |
 | `crates/aldente-graph` | graph build, SQLite snapshot, in-memory graph |
+| `crates/aldente-lena` | bridge to Leña's graph store (D13; probe and a first store mapping so far) |
 | `crates/aldente-analysis` | crater, measures, coverage, vetting and more |
 | `crates/aldente-rules` | loader for detection catalogs in `rules/` |
 | `crates/aldente-server` | local HTTP API and embedded UI |
