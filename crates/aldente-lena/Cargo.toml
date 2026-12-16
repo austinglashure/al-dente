@@ -1,0 +1,17 @@
+[package]
+name = "aldente-lena"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# WPL.2 dependency check: Leña's store and protocol, linked as crates (D13).
+lena-core.workspace = true
+lena-protocol.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "io-util"] }
+
+[lints]
+workspace = true

@@ -43,6 +43,10 @@ aldente-clj = { path = "crates/aldente-clj" }
 aldente-testkit = { path = "crates/aldente-testkit" }
 aldente-rules = { path = "crates/aldente-rules" }
 aldente-analysis = { path = "crates/aldente-analysis" }
+aldente-lena = { path = "crates/aldente-lena" }
+# Leña, linked as crates (D13).
+lena-core = "0.1.11"
+lena-protocol = "0.1.11"
 bench = { path = "crates/bench" }
 # dev-only
 jsonschema = { version = "0.61", default-features = false }
