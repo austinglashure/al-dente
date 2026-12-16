@@ -123,7 +123,7 @@ Leña's Clojure adapter replaces `aldente-clj` when, on clj-mini, clj-rules, hos
 
 - **The gate fails.** Load is already over the 5-second `serve` budget at one fifth of full size and grows linearly, so full size would be around 30 seconds.
 - **Size and write time grow faster than the data:** doubling the corpus nearly tripled the store and made writing about 9 times slower. Almost all the size is `now.idx` (2.5 GB of 2.7 GB at 1/10, about 1.7 KB per fact).
-- **Full size was not run:** at this rate it needs tens of gigabytes of disk and more memory to write than this 30 GB machine has.
+- **Full size was not run.** Write memory barely grew between the two points (5.5 to 5.9 GB), so memory is probably not the limit; an earlier note here said otherwise from a straight-line extrapolation. Disk size is not a constraint (Austin). What matters is time: load and write.
 - **Not tried:** MesoDB's `Server` profile (bigger memtables, background log sync), fewer facts per edge, Arrow batches instead of `query_native` for loading. The first two are MesoDB and mapping tuning; the read path is what U7 would improve. None plausibly closes a 75-times size gap. That is a guess, not a measurement.
 
 ### WPL.4 adapter safety audit (2026-12-15)
