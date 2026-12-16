@@ -5,6 +5,15 @@ all-features = true
 
 [advisories]
 version = 2
+# Unmaintained (not vulnerable) crates that arrive only through mesodb-core
+# (datafusion, arrow) under lena-core (D13). Ignored by name, Austin
+# 2026-12-15; drop each entry when MesoDB moves off the crate.
+ignore = [
+    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained; via arrow/datafusion in mesodb-core" },
+    { id = "RUSTSEC-2026-0555", reason = "chrono-tz unmaintained; via arrow in mesodb-core" },
+    { id = "RUSTSEC-2026-0542", reason = "humantime unmaintained; via object_store/datafusion in mesodb-core" },
+    { id = "RUSTSEC-2024-0436", reason = "paste unmaintained; via datafusion-common in mesodb-core" },
+]
 
 [licenses]
 version = 2
