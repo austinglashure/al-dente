@@ -17,24 +17,23 @@ Goal (M9): the performance budgets in `02-architecture.md` are met on a few-mill
 - clj-kondo: units in parallel with a bounded pool; `:locals` only for files containing functions that call a parameter (two-pass); streaming JSON parse.
 - Form index: reuse parsers per thread; avoid re-reading files (single read shared with hashing).
 - Graph build: interned strings, integer IDs early, parallel per-unit build then a merge.
-- Store: bulk inserts with prepared statements in one transaction, indexes created after load, `WITHOUT ROWID` where it helps, memory-mapped reads.
+- Store: whatever the profile shows in reading the Leña store (after WPL.7 there is no SQLite store); store-side fixes go to Leña.
 - Load: read only traversal columns into memory; lazy node details.
 
 **Accept**
 - Cold analysis and snapshot load meet budget on the 3-million-line corpus, or the remaining gap and its cause are written up for Austin.
 - No golden graph changes.
 
-## WP9.3 Incremental analysis
+## WP9.3 Incremental equivalence
+
+Trimmed by D14 (2026-12-15): incremental indexing itself is Leña's (upstream item U5, used from WPL.8). Al Dente keeps the proof that it is right.
 
 **Build**
-- Per-file fact cache keyed by content hash, adapter version and the file's resolution context (its unit's source roots and the set of namespace names in the unit).
-- On re-analysis: re-run the front ends only for changed files and files whose resolution could change (those requiring a namespace that was added, removed or renamed; `.cljc` and macro-defining namespaces invalidate their users).
-- Rebuild cross-file rules (dispatch, param-flow, keyword dispatch, attribution) from cached facts; they are cheap relative to parsing.
-- `--no-incremental` to force a full run.
+- A scripted edit series run against the Leña store: edit a body, add a function, rename a namespace, change a macro, delete a file, add a `defmethod` elsewhere. For Clojure while `aldente-clj` is in use, its cross-file rules (dispatch, param-flow, keyword dispatch, attribution) are recomputed after each re-index.
 
 **Accept**
-- **Equivalence test:** for a scripted series of edits on the fixtures and on one acceptance repository (edit a body, add a function, rename a namespace, change a macro, delete a file, add a `defmethod` elsewhere), the incremental snapshot equals a full re-analysis exactly.
-- Editing one file in the 3-million-line corpus re-analyzes in under 15 seconds.
+- **Equivalence test:** on the fixtures and on one acceptance repository, the graph after each incremental re-index equals a fresh full index exactly. A difference is a Leña bug report, not an Al Dente workaround.
+- Editing one file in the 3-million-line corpus re-indexes in under 15 seconds, or the gap is written up for Austin and Leña.
 
 ## WP9.4 Server and GUI under load
 
@@ -47,7 +46,7 @@ Goal (M9): the performance budgets in `02-architecture.md` are met on a few-mill
 ## WP9.5 Optional: watch mode
 
 **Build**
-- `aldente serve --watch`: file watcher (`notify`) triggering incremental re-analysis; the GUI is told a new snapshot exists and offers to switch, keeping the workspace.
+- `aldente serve --watch`: file watcher (`notify`) triggering a Leña re-index of the changed files; the GUI is told a new snapshot exists and offers to switch, keeping the workspace.
 
 **Accept**
 - Editing a file in a served local repository updates the graph within the incremental budget.

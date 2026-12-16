@@ -101,6 +101,14 @@ Upstream Leña PRs (Austin; definitions in `docs/plan/13-lena-integration.md`):
 - [ ] C4 Usages outside vars
 - [ ] C5 Remaining `aldente-clj` resolution
 
+Leña enhancements (D14; Austin; not blocking; definitions in `13-lena-integration.md`):
+- [ ] E1 TypeScript and JavaScript resolution
+- [ ] E2 Python resolution
+- [ ] E3 Tree-sitter: edges to every candidate of an ambiguous name
+- [ ] E4 Packages as units for other languages
+- [ ] E5 Java and C#
+- [ ] E6 Rust and Go adapters (after WPL.4)
+
 ## Phase 6. Outside world (gate: Austin's review of plan document 10)
 - [ ] WP6.1 Rules engine
 - [ ] WP6.2 Capability sinks and literal evidence
@@ -131,18 +139,18 @@ Upstream Leña PRs (Austin; definitions in `docs/plan/13-lena-integration.md`):
 ## Phase 9. Scale and incremental
 - [ ] WP9.1 Benchmarks and profiling
 - [ ] WP9.2 Pipeline tuning
-- [ ] WP9.3 Incremental analysis
+- [ ] WP9.3 Incremental equivalence (trimmed by D14; incremental indexing is Leña's)
 - [ ] WP9.4 Server and GUI under load
 - [ ] WP9.5 Optional: watch mode
 - [ ] WP9.6 Milestone M9
 
 ## Phase 10. Python and TypeScript
-- [ ] WP10.1 Spike and adapter hardening
-- [ ] WP10.2 TypeScript and JavaScript adapter
-- [ ] WP10.3 Python adapter
+- [ ] WP10.1 Fidelity labels and model review
+- [ ] WP10.2 TypeScript, JavaScript and Python in the graph
+- ~~WP10.3 Python adapter~~ (merged into WP10.2; resolution is Leña enhancement E2)
 - [ ] WP10.4 Analyses on the new languages
 - [ ] WP10.5 Python and Node stack traces
-- [ ] WP10.6 External adapter protocol and Leña import
+- ~~WP10.6 External adapter protocol and Leña import~~ (dropped, D13)
 - [ ] WP10.7 Milestone M10
 
 ## Phase 11. Execution, Emacs, release
@@ -155,7 +163,6 @@ Upstream Leña PRs (Austin; definitions in `docs/plan/13-lena-integration.md`):
 ## Questions for Austin
 
 (Add here when a decision in `docs/plan/decisions.md` looks wrong or the plan is silent on something that matters. Do not work around it.)
-- 2026-12-15 **Phase 9 and Phase 10 after D13.** Incremental analysis (WP9.3) moves to Leña (U5); does the rest of Phase 9 stay? Phase 10 (D11: native TypeScript and Python adapters that resolve imports in Rust) overlaps Leña's Tree-sitter adapter, which matches calls by name: improve Leña's adapters instead, or keep D11?
 - 2026-11-20 Tech-debt pass (Austin asked, before the M5 session): `ui/src/App.tsx` split from 922 to 647 lines with no behavior change, one commit per step, all unit and e2e tests green after each: `useKeyboard` (shortcuts), `useSelection` (selected node, details, source, site and edge views, editor note), `useRepoInfo` (units, namespace count, blind spots, libraries), `useDirectoryTree` (tree, folding, adopting a tree from search), `refold.ts` (canvas update after a fold), `useCanvasOps` (show, open, expand, collapse, drop, neighbors, focus; `Crumb` lives there). Left in App: the workspace op dispatcher (`apply`), overlays and library highlighting, the Details tools object, the undo/redo keys and the layout (about 195 lines of prop wiring). Next candidates if App grows again: `apply` into a workspace-ops hook, and the right panel into its own component.
 
 - **Libraries to confirm** (added while you were away; each named in the plan by purpose, not by package): `tree-sitter-clojure-orchard` for the Clojure grammar (WP1.4, needs `CC0-1.0` in deny.toml); `toml` for `acceptance/repos.toml` (WP1.10; rule catalogs will need it too). `regex` approved 2026-11-16 and added (see note).
@@ -165,6 +172,7 @@ Upstream Leña PRs (Austin; definitions in `docs/plan/13-lena-integration.md`):
 
 (Newest first. `YYYY-MM-DD WPx.y: note`.)
 
+- 2026-12-15 WPL.1: **D14** (Austin): when Leña does a thing at lower fidelity, integrate it anyway and add the gap to the Leña enhancement list (E items, Austin implements). Only rule breaks (U/C items) block. Fidelity gaps are labeled as per-language blind spots. Applied: Phase 9 trimmed (WP9.3 is now an equivalence check; incremental indexing is Leña's), Phase 10 rewritten to use Leña's Tree-sitter output as it is (D11 superseded; its design kept as the spec for E1 and E2 in the phase-10 appendix; WP10.3 merged into WP10.2; WP10.6 dropped).
 - 2026-12-15 WP5.7: **Inferred source roots.** A source file under no declared or fallback root gets a root inferred from its `ns` form (`aldente-acquire/src/infer.rs`, read as data), reported as an `inferred-root` diagnostic; a root equal to the unit directory is refused. Austin: only namespaces of two or more segments imply a root (`infer::implies_root`), so `dev/user.clj` with `(ns user)` stays outside the roots, as `aldente-testkit/tests/tree.rs` expects.
 - 2026-12-15 WPL.1: **D13, full cutover to Leña** (Austin). Leña (`lena-core` and `mesodb-core`, linked as crates) generates and stores the graph; Leña's adapters bring the other languages; `aldente-clj` keeps the Clojure facts, written into the Leña store, until Austin's upstream PRs bring Leña's Clojure adapter to parity. Leña PRs land first where Al Dente work needs them (U/C list above). Leña re-read at 0.1.11 (`origin/main` 2026-11-12): improvements since the assessment noted in `01-lena-assessment.md`; new finding: `lena_core::config` loads `<ROOT>/.lena/lena.toml`, which picks the adapter binaries to run, so U9 is a safety blocker. `CLAUDE.md` rules updated (no copying from Leña, depend or upstream; Leña never configured by the analyzed repo; Leña adapter binaries allowed as required tools). Phase 5 paused: the WP5.7 UI work so far was committed ("WP5.7: more UI dogfooding"); more dogfooding comes after Phase L.
 - 2026-11-20 GUI (Austin's requests, outside the WP list): **Open on a directory** shows only the namespaces whose files lie in it (recursively) and the calls between them; nothing from outside, no directory nodes. Server: `/graph?level=namespace&dir=<repo path>` (`Filter.dir`, components compared whole, so `src/xy` is not in `src/x`; a bad path is a 400). The old directory button (unfold in the tree) is now **Expand** (`data-action="unfold"`); double-click on a directory still unfolds. **Copy ID removed** from details (the ID is still shown as text).

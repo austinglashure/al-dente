@@ -76,11 +76,15 @@ Matches Leña's manifest. Add the full license text as `LICENSE`, SPDX headers a
 
 ## D11. Python and TypeScript adapters are native Rust, no Node or Python runtime
 
+**Superseded by D14 (2026-12-15).** Python and TypeScript come from Leña's Tree-sitter adapter as it is; the resolution design below is now the spec for Leña enhancements E1 and E2 (`13-lena-integration.md`). The no-runtime constraint still holds for any adapter.
+
 **Decision.** Parse with Tree-sitter (or `oxc` for TypeScript if the Phase 10 spike prefers it), resolve imports and scopes in Rust, treat type annotations as evidence that raises certainty.
 
 **Why.** Keeps the single-binary promise and the static rule (the TypeScript compiler and Python tools want the project's dependencies installed). It fits the over-approximate-with-certainty model. Phase 10 opens with a time-boxed spike that can revise the parser choice but not the no-runtime constraint.
 
 ## D12. Java and C# are later languages, after Phase 10
+
+**Amended by D14 (2026-12-15):** Java comes in through Leña's Tree-sitter adapter as it is (WPL.9); its resolver becomes Leña enhancement E5. C# has no Leña query yet (E5 too).
 
 **Decision** (Austin, 2026-11-13). Java and C# join the language list as goals after Phase 10. They get no phase or work packages yet. Like D11, they will be native Rust adapters with no JVM or .NET runtime: Tree-sitter plus our own resolver, build files (`pom.xml`, `.csproj`) read as data, Gradle build scripts only on a best-effort, read-as-data basis, and reflection and dependency injection as blind spots or catalog rules.
 
@@ -95,3 +99,13 @@ Matches Leña's manifest. Add the full license text as `LICENSE`, SPDX headers a
 **Alternatives.** Leña as an optional fact source with Al Dente's store as the record (the low-risk option; rejected as not a full cutover). Driving the `lena` CLI as a subprocess (rejected: no parameterized queries, no stable JSON contract, an extra binary).
 
 **Supersedes** D1 and D5 (storage); amends D4 (adapters may be Leña binaries) and D6 (incremental moves to Leña). Rules in `CLAUDE.md` still hold: nothing from the analyzed repository runs or configures Leña, and every Leña adapter passes a safety audit (WPL.4) before Al Dente runs it.
+
+## D14. Lower fidelity in Leña: integrate now, enhance upstream
+
+**Decision** (Austin, 2026-12-15). When Leña does something Al Dente needs, but at lower fidelity than Al Dente's plan, integrate Leña's version anyway and add the gap to the Leña enhancement list in `13-lena-integration.md` (items E1, E2, …). Austin implements those in Leña. Al Dente does not build its own higher-fidelity version.
+
+**Blockers stay blockers.** A Leña gap blocks integration only when it would break a rule in `CLAUDE.md`: safety (execution, configuration from the analyzed repository, paths), stable IDs, deterministic output, or a graph maintained correctly. Those are the U and C items.
+
+**Lower fidelity is labeled, never hidden.** Every known fidelity gap of a Leña adapter appears in the blind-spot report for that language (for example "imports not resolved; calls matched by name", "ambiguous call names resolved to one candidate; other candidates not shown"), and its edges carry the certainty the mapping gives (`possible`, reason `name-match`, unless Leña says otherwise). This is how the over-approximate-and-label rule is kept while Leña catches up.
+
+**First uses.** Phase 10: Python and TypeScript from Leña's Tree-sitter adapter as it is (supersedes D11). Phase 9: incremental analysis is Leña's (U5); WP9.3 shrinks to an equivalence check.

@@ -16,8 +16,8 @@ Thirteen phases (Phase L added by D13). Each ends in something Austin can run. W
 | 6 | Outside world | Rule catalogs, vet report, ingress, egress, internal API links, datastores and data shape, surface view | M6: use cases 6 and 7 |
 | 7 | Dependency graph | Manifest and lockfile parsing, transitive resolution, conflict findings, `deps` commands and view | M7: use case 9 |
 | 8 | State machines | Detectors D1 to D4, `fsm` commands, diagram view | M8: use case 2 |
-| 9 | Scale and incremental | Benchmark corpus, per-file incremental analysis, memory and store tuning, performance budgets met | M9: target scale proven |
-| 10 | Python and TypeScript | Adapter protocol, TypeScript adapter, Python adapter, catalogs and traces for both, Leña fact import | M10: next-target languages |
+| 9 | Scale and incremental | Benchmark corpus, tuning, proof that Leña's incremental re-index equals a full index, performance budgets met | M9: target scale proven |
+| 10 | Python and TypeScript | Leña's Tree-sitter output labeled (D14), fixtures, catalogs and traces for both | M10: next-target languages |
 | 11 | Execution, Emacs, release | Execution gate, measured coverage, Emacs package, release builds, open-source readiness | M11: shippable |
 
 ## Why this order
@@ -31,7 +31,7 @@ Thirteen phases (Phase L added by D13). Each ends in something Austin can run. W
 - **New languages after the model has been stressed** by eight phases of Clojure. The adapter trait exists from Phase 1 so nothing Clojure-specific leaks into the core.
 - **Execution last.** It is the only feature that can hurt the user, so it lands after the vetting it depends on.
 
-**Phase L** (D13, 2026-12-15) runs after Phase 5's paused WP5.6 and WP5.7 and before Phase 6. Its effect on Phase 9 (incremental moves to Leña) and Phase 10 (whether D11's native adapters still apply) is an open question in `PROGRESS.md`.
+**Phase L** (D13, 2026-12-15) runs after Phase 5's paused WP5.6 and WP5.7 and before Phase 6. Under D14, Phase 9's incremental work became an equivalence check and Phase 10 uses Leña's Tree-sitter adapter as it is; fidelity gaps go on the Leña enhancement list.
 
 **Later languages.** Java and C# come after Phase 10 (decision D12). They have no phase yet.
 
@@ -58,7 +58,7 @@ Phases 6, 7 and 8 are independent of each other and can be reordered to taste af
 | Emacs layer | 11 | phase 11 |
 | Three operating systems | 0 onward | `02` |
 | Scale, monorepos | 1 (units), 5, 9 | `02`, `06` |
-| Python, TypeScript | 10 | phase 10, decision D11 |
+| Python, TypeScript | 10 | phase 10, decisions D13, D14 |
 | Java, C# | after 10 (no phase yet) | decision D12 |
 
 ## Acceptance repositories

@@ -62,6 +62,17 @@ Austin brings these to Leña as PRs. Leña changes land first; Al Dente work tha
 - **C4. Usages outside vars** (top-level forms, `defmethod` bodies) kept, not dropped.
 - **C5. Everything else `aldente-clj` resolves**: namespace requires, multimethod and protocol dispatch, higher-order flow, interop exits, keyword dispatch, dynamic holes (`04-clojure-analysis.md`). C5 can be met either by building it into Leña's adapter or by contributing `aldente-clj` to Leña as its Clojure adapter.
 
+### Enhancement list (D14; Austin, not blocking)
+
+Leña does these at lower fidelity today. Al Dente integrates the current behavior, labels the gap as a blind spot, and gains fidelity when an item lands. Add to this list whenever integration meets another such gap.
+
+- **E1. TypeScript and JavaScript resolution.** Imports, exports, re-exports, barrels, path aliases, `require`; receivers with declared or constructor-inferred classes; interface dispatch; type evidence raising certainty (D11's principle); dynamic constructs as blind spots. Spec: the former WP10.2 in `phases/phase-10.md`, appendix.
+- **E2. Python resolution.** Absolute and relative imports, `__init__` re-exports, `__all__`; `self` methods and overrides; type hints as evidence (never `certain`); decorators; dynamic constructs as blind spots. Spec: the former WP10.3, appendix.
+- **E3. Tree-sitter ambiguity.** When a name matches several definitions, emit an edge to each (all `possible`) instead of guessing one.
+- **E4. Units for other languages.** If Leña ever models packages (`package.json`, `pyproject.toml`, `go.mod`, `Cargo.toml`), Al Dente reads them; until then Al Dente's own unit discovery covers what it can.
+- **E5. Java and C#.** Java: overloads (signatures in IDs), interface and abstract dispatch, annotations. C#: a Tree-sitter query.
+- **E6. Rust and Go adapters.** Filled in by the WPL.4 audit.
+
 ## Clojure cutover criterion
 
 Leña's Clojure adapter replaces `aldente-clj` when, on clj-mini, clj-rules, hostile, ring, reitit and re-frame:
