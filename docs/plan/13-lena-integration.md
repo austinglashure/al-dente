@@ -20,7 +20,7 @@ Decision D13 (2026-12-15): Leña becomes Al Dente's graph generator and store. T
 
 ## Model mapping
 
-Al Dente's model (`03-graph-model.md`) is richer than Leña's UIR. The mapping uses UIR attributes where they exist and an `:aldente/*` extension namespace for the rest (upstream item U8 makes the validator accept it).
+Al Dente's model (`03-graph-model.md`) is richer than Leña's UIR. The mapping uses UIR attributes where they exist and an `:aldente/*` extension namespace for the rest (today MesoDB accepts it untyped through its on-the-fly schema; upstream item U8 makes it declared and checked).
 
 | Al Dente | Leña today | Plan |
 |---|---|---|
@@ -40,7 +40,7 @@ Certainty from Leña adapters, until they set U2's attributes themselves: an edg
 
 ## Upstream changes to Leña
 
-Austin brings these to Leña as PRs. Leña changes land first; Al Dente work that depends on one waits for it to be merged and released.
+Austin brings these to Leña as PRs. Ready-to-file specs for U7–U10 are in `14-lena-upstream-specs.md`. Leña changes land first; Al Dente work that depends on one waits for it to be merged and released.
 
 ### Needed for the multi-language cutover
 
@@ -51,7 +51,8 @@ Austin brings these to Leña as PRs. Leña changes land first; Al Dente work tha
 - **U5. Replace-by-file indexing.** Re-indexing a changed or deleted file retracts its old facts. This is what makes Leña the maintainer rather than an accumulator.
 - **U6. Blind spots as facts**: unparsed files, unresolved calls, dynamic constructs, stored in the database.
 - **U7. A library API without string building.** Parameterized queries or a bulk read (all entities with their attributes), so no caller interpolates symbol names into Datalog. Errors are `Result`s; no panics on bad input.
-- **U8. Extension namespace.** The validator accepts attributes in a namespace a caller declares (`:aldente/*`) instead of rejecting them.
+- **U8. Declared extension attributes.** The caller declares its `:aldente/*` attributes with types; undeclared attributes are rejected instead of created on the fly (MesoDB's default today); the validator lets declared non-symbol entity types (blind spots, units, literals) through. Spec in `14-lena-upstream-specs.md`.
+- **U10. File list supplied by the caller.** Adapters accept the list of files to analyze (stdin or an argument file) instead of walking a directory. Al Dente's walker already enforces the safety rules (inside the root, no symlinks, size caps, ignore rules), so this one change closes WPL.4's symlink, loop and huge-file findings for every adapter at once. Emitted paths are then the repo-relative paths given.
 - **U9. Configuration supplied by the caller.** `lena-core` can run with a configuration object the caller builds, reading neither `<ROOT>/.lena/lena.toml` nor `~/.lena/lena.toml`, and writing nothing (reports, store) inside the project root.
 
 ### Needed for the Clojure cutover
@@ -89,3 +90,69 @@ Leña's Clojure adapter replaces `aldente-clj` when, on clj-mini, clj-rules, hos
 - **Dependency weight.** `mesodb-core` pulls in arrow and datafusion: build time, binary size and `cargo deny` all need checking (WPL.2).
 - **Pace.** Al Dente work waits on Leña releases. Order the upstream items so the earliest Al Dente work packages unblock first (U8, U9, U7, then U1–U6).
 - **Windows.** MesoDB on Windows is untested. Windows CI is non-blocking (2026-11-20), so this is recorded, not a gate.
+
+## Results
+
+### WPL.2 dependency check (2026-12-15, branch `wpl2-lena-deps`)
+
+`lena-core` 0.1.11, `lena-protocol` 0.1.11 and `mesodb-core` 0.2.2 come from crates.io, so `deny.toml`'s source rules pass without git sources. A probe (hidden `aldente lena-probe DIR`) writes one fact and reads it back.
+
+| | Before (`lena-cutover-start`) | With Leña linked |
+|---|---|---|
+| Clean release build of `aldente` | 47 s, 0.7 GB peak | 4 min 28 s, 2.5 GB peak |
+| Release binary (stripped, thin LTO) | 15.7 MB | 134 MB |
+| Unique packages in `aldente`'s tree | 218 | 490 |
+| `cargo deny check` | advisories FAILED (already on `main`, see below), rest ok | advisories FAILED, **licenses FAILED**, bans ok, sources ok |
+
+- **Licenses not in `deny.toml`:** `Apache-2.0 WITH LLVM-exception` (`ar_archive_writer`, a build dependency of `psm`, via `pest` → `mesodb-core`) and `bzip2-1.0.6` (`libbz2-rs-sys`, via datafusion's compression → `mesodb-core`). Both read as permissive and AGPL-compatible, but that is my reading, not legal advice. Allowing them is Austin's call.
+- **New advisories from Leña's tree:** `chrono`, `chrono-tz`, `humantime` and `paste` are flagged unmaintained.
+- **Already failing on `main`, unrelated to Leña:** three `serde_json` vulnerabilities (one is "parsing Value from untrusted input can overflow stack", which matters for hostile input), one `url` vulnerability, and yanked `serde`, `serde_core`, `serde_derive`, `pin-project-lite`. Likely fixed by `cargo update`; not done here.
+- **Not run:** macOS and Windows builds. They need the branch pushed to CI.
+- Most of the weight is `mesodb-core`'s arrow, datafusion and parquet.
+
+### WPL.3 scale check (2026-12-15, branch `wpl3-lena-scale`)
+
+`bench lena-write` puts the synthetic corpus into MesoDB (Leña's schema plus `:aldente/*`, Leña's default `Config`, 100,000 facts per transaction, about 7.6 facts per edge and 7 per node); `bench lena-load` reads it back into nodes and edges through `query_native`; `bench gen` and `bench sqlite-load` are the SQLite comparison. A round-trip test proves the graph comes back unchanged.
+
+| Corpus | Store | Write | Load | Store size | Peak memory (write / load) |
+|---|---|---|---|---|---|
+| 1/10: 30,861 nodes, 200,000 edges | SQLite | 1.9 s | 0.3 s | 36 MB | 0.17 / 0.19 GB |
+| | Leña | 2.2 s, then 11.5 s until the store closed | 3.1 s (0.6 s to open) | 2.7 GB | 5.5 / 1.3 GB |
+| 1/5: 61,661 nodes, 400,000 edges | SQLite | 7.4 s | 0.7 s | 72 MB | 0.32 / 0.37 GB |
+| | Leña | 59.7 s, then 62 s until the store closed | 6.3 s (1.25 s to open) | 7.6 GB | 5.9 / 2.3 GB |
+
+- **The gate fails.** Load is already over the 5-second `serve` budget at one fifth of full size and grows linearly, so full size would be around 30 seconds.
+- **Size and write time grow faster than the data:** doubling the corpus nearly tripled the store and made writing about 9 times slower. Almost all the size is `now.idx` (2.5 GB of 2.7 GB at 1/10, about 1.7 KB per fact).
+- **Full size was not run:** at this rate it needs tens of gigabytes of disk and more memory to write than this 30 GB machine has.
+- **Not tried:** MesoDB's `Server` profile (bigger memtables, background log sync), fewer facts per edge, Arrow batches instead of `query_native` for loading. The first two are MesoDB and mapping tuning; the read path is what U7 would improve. None plausibly closes a 75-times size gap. That is a guess, not a measurement.
+
+### WPL.4 adapter safety audit (2026-12-15)
+
+Each adapter was built from `~/lena` (commit 4b1124a) into a scratch directory and run against a hostile repository built for the purpose (symlinked file and directory pointing outside the root, a symlink loop, file names with quotes, backslashes, newlines and `$(…)`, a `Cargo.toml` above the root), from an empty working directory, under `strace` for program launches and sockets. Also run on a 50 MB single-line file and a 100,000-deep nested expression.
+
+| Check | Tree-sitter | Rust | Go |
+|---|---|---|---|
+| Runs a program, or touches the network | no | no | no |
+| Loads configuration from the repository | no | no | no |
+| Follows a symlinked directory out of the root | **yes** | **yes** | no |
+| Follows a symlinked file out of the root | **yes** | **yes** | **yes** |
+| Symlink loop | **follows it about 40 levels deep** until the OS refuses; every file repeated | **same** | not followed |
+| Reads files above the root | no | **yes**: `Cargo.toml` in every parent directory up to `/`, for the package name | no |
+| Paths emitted | **absolute**, and inside Python and TypeScript symbol names too (`python:/home/…/repo/x`), so IDs change with the clone's location | **absolute** | **absolute** |
+| Hostile file names in EDN | escaped correctly | escaped correctly | escaped correctly |
+| 50 MB single-line file | **did not finish in 60 s, 10 GB memory** | 4.9 s, 2.9 GB | not run |
+| 100,000-deep nesting | 0.2 s | not run | not run |
+
+- **Verdicts:**
+  - **Tree-sitter:** allowed after U10 (or U4 plus a size cap) and U1 (no absolute paths in IDs).
+  - **Rust:** allowed after U10 and a stop at the root when looking for `Cargo.toml`. It declares `ra_ap_hir`, `ra_ap_ide`, `ra_ap_project_model` and others, but the code uses only `ra_ap_syntax`, so nothing loads a Cargo workspace or runs build scripts.
+  - **Go:** allowed after U10 or U4. Its IDs are FNV hashes, unlike the Rust adapters' `DefaultHasher` (U1).
+- **Go toolchain:** `lena-adapter-go/go.mod` asks for Go 1.26.4. Any `go` command run in that directory makes Go download that toolchain by default (`GOTOOLCHAIN=auto`); it happened during this audit. Al Dente must never build or install Leña adapters (no `go install`, no `cargo install` from `doctor`). `lena adapter install` does both.
+- **Committed binary:** `lena-adapter-go/astrolabe-adapter-go` is a Mach-O arm64 executable in Leña's tree. It was not run.
+- **Leña's own runner** (`lena-cli`, not used by Al Dente; from reading, not exploited):
+  - **S1.** `lena index` takes adapter commands and arguments from `<ROOT>/.lena/lena.toml`, and `resolve_binary` joins the command onto `~/.lena/bin`. An absolute command such as `/bin/sh` replaces the whole path, so a repository's config can run any program with any arguments.
+  - **S2.** When the working directory has a `Cargo.toml` and `target/debug/<adapter>`, that binary runs first, so a repository can ship its own "adapter".
+
+  Both are code execution against anyone running `lena index` in a cloned repository. They belong in Austin's U9 PR.
+- **MesoDB:** `MesoDb::open(path)` panics on a path with no parent and writes its files (`now.idx`, `parquet/`, …) into the parent directory of the path given, not into a directory of its own.
+

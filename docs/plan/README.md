@@ -26,6 +26,7 @@ This folder is the full plan for Al Dente, written for an Opus-class model worki
 | `docs/plan/11-dependencies.md` | The version-aware dependency graph. |
 | `docs/plan/12-state-machines.md` | Inferred state machines. |
 | `docs/plan/13-lena-integration.md` | Leña as graph generator and store (D13): mapping, upstream changes, cutover criterion. |
+| `docs/plan/14-lena-upstream-specs.md` | Specs for the first Leña PRs (U9, U10, U8, U7). |
 | `docs/plan/phases/phase-NN.md` | Work packages for each phase, each with acceptance criteria. |
 
 ## How to run the work

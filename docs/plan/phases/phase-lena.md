@@ -49,7 +49,7 @@ Upstream items (U1–U9, C1–C5) are Leña PRs Austin brings; they are tracked 
 **Accept:** round trip on clj-mini, clj-rules and hostile: the graph read back from Leña equals the graph built directly, node for node and edge for edge (certainty, reason, sites, blind spots included).
 
 ### WPL.7 Store cutover
-**Needs:** WPL.5, WPL.6, U1.
+**Needs:** WPL.5, WPL.6, U1, and the Leña store meeting WPL.3's budget (held, Austin 2026-12-15).
 **Build:** the Leña store replaces the SQLite snapshot and cache in `aldente-graph` (`snapshot.rs`, `cache.rs`); the in-memory adjacency is built from it. The SQLite path stays behind a flag until WPL.10.
 **Accept**
 - Every existing golden file, CLI JSON schema test and Playwright test passes unchanged.
