@@ -20,7 +20,7 @@ Decision D13 (2026-12-15): Leña becomes Al Dente's graph generator and store. T
 
 ## Model mapping
 
-Al Dente's model (`03-graph-model.md`) is richer than Leña's UIR. The mapping uses UIR attributes where they exist and an `:aldente/*` extension namespace for the rest (upstream item U8 makes the validator accept it).
+Al Dente's model (`03-graph-model.md`) is richer than Leña's UIR. The mapping uses UIR attributes where they exist and an `:aldente/*` extension namespace for the rest (today MesoDB accepts it untyped through its on-the-fly schema; upstream item U8 makes it declared and checked).
 
 | Al Dente | Leña today | Plan |
 |---|---|---|
@@ -40,7 +40,7 @@ Certainty from Leña adapters, until they set U2's attributes themselves: an edg
 
 ## Upstream changes to Leña
 
-Austin brings these to Leña as PRs. Leña changes land first; Al Dente work that depends on one waits for it to be merged and released.
+Austin brings these to Leña as PRs. Ready-to-file specs for U7–U10 are in `14-lena-upstream-specs.md`. Leña changes land first; Al Dente work that depends on one waits for it to be merged and released.
 
 ### Needed for the multi-language cutover
 
@@ -51,7 +51,7 @@ Austin brings these to Leña as PRs. Leña changes land first; Al Dente work tha
 - **U5. Replace-by-file indexing.** Re-indexing a changed or deleted file retracts its old facts. This is what makes Leña the maintainer rather than an accumulator.
 - **U6. Blind spots as facts**: unparsed files, unresolved calls, dynamic constructs, stored in the database.
 - **U7. A library API without string building.** Parameterized queries or a bulk read (all entities with their attributes), so no caller interpolates symbol names into Datalog. Errors are `Result`s; no panics on bad input.
-- **U8. Extension namespace.** The validator accepts attributes in a namespace a caller declares (`:aldente/*`) instead of rejecting them.
+- **U8. Declared extension attributes.** The caller declares its `:aldente/*` attributes with types; undeclared attributes are rejected instead of created on the fly (MesoDB's default today); the validator lets declared non-symbol entity types (blind spots, units, literals) through. Spec in `14-lena-upstream-specs.md`.
 - **U10. File list supplied by the caller.** Adapters accept the list of files to analyze (stdin or an argument file) instead of walking a directory. Al Dente's walker already enforces the safety rules (inside the root, no symlinks, size caps, ignore rules), so this one change closes WPL.4's symlink, loop and huge-file findings for every adapter at once. Emitted paths are then the repo-relative paths given.
 - **U9. Configuration supplied by the caller.** `lena-core` can run with a configuration object the caller builds, reading neither `<ROOT>/.lena/lena.toml` nor `~/.lena/lena.toml`, and writing nothing (reports, store) inside the project root.
 
