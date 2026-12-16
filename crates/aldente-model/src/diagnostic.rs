@@ -46,6 +46,9 @@ pub enum DiagnosticCode {
     MissingRoot,
     /// A source file inside a unit but under none of its source roots.
     OutsideRoots,
+    /// A source root no manifest declares, inferred from a file's `ns` form
+    /// because the file lay under no other root.
+    InferredRoot,
     /// A git submodule; never fetched, so its contents are not analyzed.
     Submodule,
     /// A source file with syntax errors; only what could be read is analyzed.

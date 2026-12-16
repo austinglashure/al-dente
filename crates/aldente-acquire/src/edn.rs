@@ -67,6 +67,19 @@ pub fn read_all(src: &str) -> Result<Vec<Edn>, EdnError> {
     }
 }
 
+/// Reads only the first top-level form in `src`, or `None` when there is none.
+/// The rest of the source is never looked at, so code after it cannot fail the read.
+///
+/// Example: `read_first("; c\n(ns a) #bad")` gives `Some(List([Symbol("ns"), Symbol("a")]))`.
+pub fn read_first(src: &str) -> Result<Option<Edn>, EdnError> {
+    let mut reader = Reader::new(src.strip_prefix('\u{feff}').unwrap_or(src));
+    reader.skip_ignorable()?;
+    if reader.peek().is_none() {
+        return Ok(None);
+    }
+    reader.read_form().map(Some)
+}
+
 impl Edn {
     /// The value under keyword `key` if `self` is a map.
     ///
@@ -704,6 +717,16 @@ mod tests {
         };
         assert_eq!(items[0], sym("defproject"));
         assert_eq!(items.last(), Some(&sym("billing.core")));
+    }
+
+    #[test]
+    fn read_first_stops_after_one_form() {
+        assert_eq!(
+            read_first("#!/usr/bin/env bb\n; c\n#_(x) (ns a) #<unreadable").unwrap(),
+            Some(Edn::List(vec![sym("ns"), sym("a")]))
+        );
+        assert_eq!(read_first(" ; only a comment").unwrap(), None);
+        assert!(read_first("(ns").is_err());
     }
 
     #[test]

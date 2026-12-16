@@ -69,7 +69,8 @@ pub struct SourceRoot {
     /// Repository-relative.
     pub path: RepoPath,
     pub kind: RootKind,
-    /// The manifest that declared it; null for the fallback roots.
+    /// The manifest that declared it; null for fallback roots and for roots
+    /// inferred from a file's `ns` form (those also get an `inferred-root` diagnostic).
     pub manifest: Option<String>,
     /// The deps.edn alias or Leiningen profile that adds it, without the colon.
     pub alias: Option<String>,

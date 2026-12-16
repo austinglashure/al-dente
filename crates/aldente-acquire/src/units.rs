@@ -8,6 +8,7 @@ use aldente_model::{
     Diagnostic, DiagnosticCode, NodeId, RepoPath, RootKind, SourceRoot, UnitInfo, UnitsReport,
 };
 
+use crate::infer;
 use crate::manifest::{self, ManifestInfo};
 use crate::walk::{FileKind, Manifest, SourceExt, Walk, WalkedFile, native_path, read_inside};
 
@@ -79,13 +80,14 @@ pub fn discover(root: &Path, git: bool, walk: Walk) -> Discovery {
     let mut analyzed = Vec::new();
     for (dir, draft) in &drafts {
         let ManifestFacts {
-            roots,
+            mut roots,
             service,
             entry_points,
             deps,
         } = unit_roots(root, dir, draft, &mut diagnostics);
         let mut langs = BTreeSet::new();
         let mut count = 0;
+        let mut inferred: BTreeMap<RepoPath, RepoPath> = BTreeMap::new();
         for file in sources
             .iter()
             .filter(|f| owner(&drafts, &f.path) == Some(dir))
@@ -93,13 +95,22 @@ pub fn discover(root: &Path, git: bool, walk: Walk) -> Discovery {
             let FileKind::Source(ext) = file.kind else {
                 continue;
             };
+            // Each file is checked against the unit's own roots only, never
+            // against roots inferred from other files, so order cannot matter.
             if !roots.iter().any(|r| file.path.starts_with(&r.path)) {
-                diagnostics.push(Diagnostic::new(
-                    Some(file.path.clone()),
-                    DiagnosticCode::OutsideRoots,
-                    format!("not under any source root of unit:{dir}; not analyzed"),
-                ));
-                continue;
+                match inferred_root(root, dir, &file.path) {
+                    Some(r) => {
+                        inferred.entry(r).or_insert_with(|| file.path.clone());
+                    }
+                    None => {
+                        diagnostics.push(Diagnostic::new(
+                            Some(file.path.clone()),
+                            DiagnosticCode::OutsideRoots,
+                            format!("not under any source root of unit:{dir}; not analyzed"),
+                        ));
+                        continue;
+                    }
+                }
             }
             langs.extend(ext.langs().iter().copied());
             count += 1;
@@ -110,6 +121,25 @@ pub fn discover(root: &Path, git: bool, walk: Walk) -> Discovery {
                 hash: file.hash.clone(),
             });
         }
+        for (path, first) in inferred {
+            diagnostics.push(Diagnostic::new(
+                Some(path.clone()),
+                DiagnosticCode::InferredRoot,
+                format!("no manifest of unit:{dir} declares this root; inferred from the ns form of {first}"),
+            ));
+            roots.push(SourceRoot {
+                kind: if manifest::has_test_dir(path.as_str()) {
+                    RootKind::Test
+                } else {
+                    RootKind::Source
+                },
+                path,
+                manifest: None,
+                alias: None,
+            });
+        }
+        roots.sort();
+        roots.dedup();
         units.push(UnitInfo {
             id: NodeId::Unit(dir.clone()),
             dir: dir.clone(),
@@ -316,6 +346,20 @@ fn fallback_roots(root: &Path, dir: &RepoPath) -> Vec<SourceRoot> {
         });
     }
     roots
+}
+
+/// The root implied by the `ns` form of `file` (read as data, never run),
+/// when it lies strictly inside the unit directory `dir`. A root equal to
+/// `dir` would make every file in the unit analyzed, so it is refused, and
+/// a one-segment namespace implies no root ([`infer::implies_root`]).
+///
+/// Example: in unit `.`, `m/test/st/x.clj` declaring `(ns st.x)` gives
+/// `Some("m/test")`; `dev/user.clj` declaring `(ns user)` gives `None`.
+fn inferred_root(root: &Path, dir: &RepoPath, file: &RepoPath) -> Option<RepoPath> {
+    let bytes = read_inside(root, file, crate::walk::Limits::default().max_file_bytes).ok()?;
+    let ns =
+        infer::ns_name(&String::from_utf8_lossy(&bytes)).filter(|ns| infer::implies_root(ns))?;
+    infer::root_for(file, &ns).filter(|r| r != dir && r.starts_with(dir))
 }
 
 /// Whether `path` is a real directory (not a symlink) under `root`.

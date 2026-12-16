@@ -257,6 +257,70 @@ fn problems_become_diagnostics_not_failures() {
 }
 
 #[test]
+fn a_file_under_no_root_gets_a_root_from_its_ns() {
+    let root = scratch("inferred");
+    put(&root, "deps.edn", r#"{:paths ["src"]}"#);
+    put(&root, "src/a.clj", "(ns a)");
+    put(
+        &root,
+        "st-modules/indus/test/st/indus/test_data.clj",
+        "(ns st.indus.test-data)",
+    );
+    put(
+        &root,
+        "st-modules/indus/test/st/indus/more.clj",
+        "(ns st.indus.more)",
+    );
+    put(
+        &root,
+        "st-modules/indus/src/st/indus/core.cljc",
+        "(ns st.indus.core)",
+    );
+    put(&root, "scripts/odd.clj", "(ns not.matching)");
+    put(&root, "scripts/no_ns.clj", "(println 1)");
+    // A root equal to the unit directory would swallow the whole unit.
+    put(&root, "build.clj", "(ns build)");
+    // A one-segment namespace (`user`, the REPL's) is a script, not a
+    // sign of a source root: `dev` stays outside.
+    put(&root, "dev/user.clj", "(ns user)");
+    let d = run(&root);
+    assert_eq!(
+        roots(unit(&d, ".")),
+        [
+            ("src", RootKind::Source, None),
+            ("st-modules/indus/src", RootKind::Source, None),
+            ("st-modules/indus/test", RootKind::Test, None),
+        ]
+    );
+    for f in [
+        "st-modules/indus/test/st/indus/test_data.clj",
+        "st-modules/indus/test/st/indus/more.clj",
+        "st-modules/indus/src/st/indus/core.cljc",
+    ] {
+        assert_eq!(owner(&d, f), Some("."), "{f}");
+    }
+    let codes: Vec<_> = d
+        .report
+        .diagnostics
+        .iter()
+        .map(|x| (x.path.as_ref().map_or("", RepoPath::as_str), x.code))
+        .collect();
+    assert_eq!(
+        codes,
+        [
+            ("build.clj", DiagnosticCode::OutsideRoots),
+            ("dev/user.clj", DiagnosticCode::OutsideRoots),
+            ("scripts/no_ns.clj", DiagnosticCode::OutsideRoots),
+            ("scripts/odd.clj", DiagnosticCode::OutsideRoots),
+            ("st-modules/indus/src", DiagnosticCode::InferredRoot),
+            ("st-modules/indus/test", DiagnosticCode::InferredRoot),
+        ]
+    );
+    assert_eq!(unit(&d, ".").files, 4);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn a_dockerfile_marks_a_service() {
     let root = scratch("docker");
     put(&root, "deps.edn", "{}");

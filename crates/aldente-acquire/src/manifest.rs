@@ -383,14 +383,20 @@ fn strings(paths: &Edn, alias: Option<&str>, kind: RootKind) -> Vec<DeclaredRoot
         .collect()
 }
 
+/// Whether any directory in the `/`-separated path `rel` is `test` or `tests`.
+///
+/// Example: `has_test_dir("src/test/clojure")` is `true`; `has_test_dir("src")` is `false`.
+pub(crate) fn has_test_dir(rel: &str) -> bool {
+    rel.split('/').any(|c| matches!(c, "test" | "tests"))
+}
+
 /// One declared root, upgrading `kind` to `Test` when the alias name contains
 /// `test` or any directory in the path is `test` or `tests`.
 ///
 /// Example: `root("test/cljs", None, Source)` and `root("src/test/clojure",
 /// None, Source)` have kind `Test`; `root("src", None, Source)` stays `Source`.
 fn root(rel: &str, alias: Option<&str>, kind: RootKind) -> DeclaredRoot {
-    let looks_like_test = alias.is_some_and(|a| a.contains("test"))
-        || rel.split('/').any(|c| matches!(c, "test" | "tests"));
+    let looks_like_test = alias.is_some_and(|a| a.contains("test")) || has_test_dir(rel);
     DeclaredRoot {
         rel: rel.to_owned(),
         kind: if looks_like_test {
