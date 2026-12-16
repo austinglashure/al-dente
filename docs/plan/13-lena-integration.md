@@ -120,10 +120,12 @@ Leña's Clojure adapter replaces `aldente-clj` when, on clj-mini, clj-rules, hos
 | | Leña | 2.2 s, then 11.5 s until the store closed | 3.1 s (0.6 s to open) | 2.7 GB | 5.5 / 1.3 GB |
 | 1/5: 61,661 nodes, 400,000 edges | SQLite | 7.4 s | 0.7 s | 72 MB | 0.32 / 0.37 GB |
 | | Leña | 59.7 s, then 62 s until the store closed | 6.3 s (1.25 s to open) | 7.6 GB | 5.9 / 2.3 GB |
+| Full: 308,061 nodes, 2,000,000 edges | SQLite | 24.2 s | 4.1 s | 379 MB | 1.5 / 1.8 GB |
+| | Leña | 576 s, then 70 s until the store closed | 35.3 s (7.4 s to open) | 38 GB | 16.9 / 10.4 GB |
 
-- **The gate fails.** Load is already over the 5-second `serve` budget at one fifth of full size and grows linearly, so full size would be around 30 seconds.
-- **Size and write time grow faster than the data:** doubling the corpus nearly tripled the store and made writing about 9 times slower. Almost all the size is `now.idx` (2.5 GB of 2.7 GB at 1/10, about 1.7 KB per fact).
-- **Full size was not run.** Write memory barely grew between the two points (5.5 to 5.9 GB), so memory is probably not the limit; an earlier note here said otherwise from a straight-line extrapolation. Disk size is not a constraint (Austin). What matters is time: load and write.
+- **The gate fails.** At full size Leña loads in 35.3 s against the 5-second `serve` budget (SQLite: 4.1 s), peaks at 16.9 GB of memory while writing and 10.4 GB while loading against the 4 GB budget, and takes 10.8 minutes to write, the whole cold-analysis budget before any analysis.
+- **Growth:** from 1/5 to full (5 times the data) the store grew 5 times (7.6 to 38 GB), write time 5.3 times, load 5.6 times, write memory 2.9 times. The jump between 1/10 and 1/5 was not representative. Most of the size is `now.idx`.
+- **Full size run 2026-12-15** (table above). Disk size is not a constraint (Austin); time and memory are.
 - **Not tried:** MesoDB's `Server` profile (bigger memtables, background log sync), fewer facts per edge, Arrow batches instead of `query_native` for loading. The first two are MesoDB and mapping tuning; the read path is what U7 would improve. None plausibly closes a 75-times size gap. That is a guess, not a measurement.
 
 ### WPL.4 adapter safety audit (2026-12-15)
