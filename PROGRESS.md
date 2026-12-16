@@ -71,9 +71,9 @@ Update at the end of every session: tick finished work packages, add a dated not
 
 ## Phase L. Leña integration (D13; `docs/plan/phases/phase-lena.md`)
 - [x] WPL.1 Decision and plan
-- [ ] WPL.2 Dependency check
-- [ ] WPL.3 Scale check
-- [ ] WPL.4 Adapter safety audit
+- [ ] WPL.2 Dependency check (measured; waiting on Austin: two new licenses, and a CI push for macOS/Windows)
+- [x] WPL.3 Scale check (**gate failed**: case written, waiting on Austin)
+- [x] WPL.4 Adapter safety audit
 - [ ] WPL.5 Bridge crate (needs U7, U8, U9)
 - [ ] WPL.6 Clojure facts into the Leña store (needs U8)
 - [ ] WPL.7 Store cutover (needs U1)
@@ -94,7 +94,8 @@ Upstream Leña PRs (Austin; definitions in `docs/plan/13-lena-integration.md`):
 - [ ] U6 Blind spots as facts
 - [ ] U7 Library API without string-built queries
 - [ ] U8 Extension attribute namespace
-- [ ] U9 Caller-supplied configuration; nothing read from or written to the project root
+- [ ] U9 Caller-supplied configuration; nothing read from or written to the project root (includes S1 and S2, code execution in `lena index`, WPL.4)
+- [ ] U10 Caller-supplied file list (closes WPL.4's symlink, loop and huge-file findings)
 - [ ] C1 clj-kondo locked down
 - [ ] C2 Var kinds
 - [ ] C3 ClojureScript and `.cljc`
@@ -163,6 +164,9 @@ Leña enhancements (D14; Austin; not blocking; definitions in `13-lena-integrati
 ## Questions for Austin
 
 (Add here when a decision in `docs/plan/decisions.md` looks wrong or the plan is silent on something that matters. Do not work around it.)
+- 2026-12-15 **WPL.3 failed its gate; D13 is at risk.** MesoDB (Leña's default config) at one fifth of the synthetic corpus: load 6.3 s (budget 5 s; about 30 s at full size), store 7.6 GB against SQLite's 72 MB, write 60 s plus 62 s to close, all growing faster than the data. Numbers and what was not tried in `docs/plan/13-lena-integration.md`, "Results". Options: take the bench to MesoDB's author and wait; keep D13 but hold the store cutover (WPL.7) until MesoDB meets the budget; or keep Al Dente's SQLite snapshot as the store and use Leña for adapters only. Austin decides.
+- 2026-12-15 **WPL.2: two licenses outside `deny.toml`** come with `mesodb-core`: `Apache-2.0 WITH LLVM-exception` and `bzip2-1.0.6`. Allow them? Also four new unmaintained advisories (chrono, chrono-tz, humantime, paste), and the binary grows from 15.7 MB to 134 MB. macOS and Windows builds need the `wpl2-lena-deps` branch pushed to CI (not pushed).
+- 2026-12-15 **`cargo deny` already fails on `main`:** three `serde_json` vulnerabilities (one is a stack overflow on untrusted input) and one in `url`, plus yanked serde crates. Probably a `cargo update`; not done without asking.
 - 2026-11-20 Tech-debt pass (Austin asked, before the M5 session): `ui/src/App.tsx` split from 922 to 647 lines with no behavior change, one commit per step, all unit and e2e tests green after each: `useKeyboard` (shortcuts), `useSelection` (selected node, details, source, site and edge views, editor note), `useRepoInfo` (units, namespace count, blind spots, libraries), `useDirectoryTree` (tree, folding, adopting a tree from search), `refold.ts` (canvas update after a fold), `useCanvasOps` (show, open, expand, collapse, drop, neighbors, focus; `Crumb` lives there). Left in App: the workspace op dispatcher (`apply`), overlays and library highlighting, the Details tools object, the undo/redo keys and the layout (about 195 lines of prop wiring). Next candidates if App grows again: `apply` into a workspace-ops hook, and the right panel into its own component.
 
 - **Libraries to confirm** (added while you were away; each named in the plan by purpose, not by package): `tree-sitter-clojure-orchard` for the Clojure grammar (WP1.4, needs `CC0-1.0` in deny.toml); `toml` for `acceptance/repos.toml` (WP1.10; rule catalogs will need it too). `regex` approved 2026-11-16 and added (see note).
@@ -172,6 +176,7 @@ Leña enhancements (D14; Austin; not blocking; definitions in `13-lena-integrati
 
 (Newest first. `YYYY-MM-DD WPx.y: note`.)
 
+- 2026-12-15 WPL.2–WPL.4: tag `lena-cutover-start` marks the commit where the cutover began (`e19e583`). Code lives on two branches, not merged: `wpl2-lena-deps` (Leña crates from crates.io, `aldente-lena` probe, hidden `aldente lena-probe`) and `wpl3-lena-scale` (on top of it: `aldente_lena::store`, a first mapping of nodes and edges onto MesoDB with `:aldente/*` opened directly since U8 is not in yet, its round-trip test, and `bench lena-write`, `lena-load`, `sqlite-load`). Results for all three in `docs/plan/13-lena-integration.md`, "Results". WPL.4 adds upstream item U10 (caller-supplied file list) and finds S1/S2: `lena index` can be made to run any program by the analyzed repository's `.lena/lena.toml` or a shipped `target/debug/` binary (from reading). During the audit a `go version` run in Leña's Go adapter directory downloaded the Go 1.26.4 toolchain (its `go.mod` asks for it); every later `go` command used `GOTOOLCHAIN` and `GOPROXY=off`. Leña adapter binaries built for the audit are in the session scratchpad only; `~/lena` was not modified.
 - 2026-12-15 WPL.1: **D14** (Austin): when Leña does a thing at lower fidelity, integrate it anyway and add the gap to the Leña enhancement list (E items, Austin implements). Only rule breaks (U/C items) block. Fidelity gaps are labeled as per-language blind spots. Applied: Phase 9 trimmed (WP9.3 is now an equivalence check; incremental indexing is Leña's), Phase 10 rewritten to use Leña's Tree-sitter output as it is (D11 superseded; its design kept as the spec for E1 and E2 in the phase-10 appendix; WP10.3 merged into WP10.2; WP10.6 dropped).
 - 2026-12-15 WP5.7: **Inferred source roots.** A source file under no declared or fallback root gets a root inferred from its `ns` form (`aldente-acquire/src/infer.rs`, read as data), reported as an `inferred-root` diagnostic; a root equal to the unit directory is refused. Austin: only namespaces of two or more segments imply a root (`infer::implies_root`), so `dev/user.clj` with `(ns user)` stays outside the roots, as `aldente-testkit/tests/tree.rs` expects.
 - 2026-12-15 WPL.1: **D13, full cutover to Leña** (Austin). Leña (`lena-core` and `mesodb-core`, linked as crates) generates and stores the graph; Leña's adapters bring the other languages; `aldente-clj` keeps the Clojure facts, written into the Leña store, until Austin's upstream PRs bring Leña's Clojure adapter to parity. Leña PRs land first where Al Dente work needs them (U/C list above). Leña re-read at 0.1.11 (`origin/main` 2026-11-12): improvements since the assessment noted in `01-lena-assessment.md`; new finding: `lena_core::config` loads `<ROOT>/.lena/lena.toml`, which picks the adapter binaries to run, so U9 is a safety blocker. `CLAUDE.md` rules updated (no copying from Leña, depend or upstream; Leña never configured by the analyzed repo; Leña adapter binaries allowed as required tools). Phase 5 paused: the WP5.7 UI work so far was committed ("WP5.7: more UI dogfooding"); more dogfooding comes after Phase L.
