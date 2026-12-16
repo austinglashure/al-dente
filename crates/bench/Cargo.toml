@@ -18,6 +18,10 @@ anyhow.workspace = true
 # The synthetic snapshot's key is a hash of its parameters.
 blake3.workspace = true
 clap.workspace = true
+# WPL.3: the synthetic corpus in a Leña store.
+aldente-lena.workspace = true
+mesodb-core.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }
 
 [dev-dependencies]
 aldente-testkit.workspace = true

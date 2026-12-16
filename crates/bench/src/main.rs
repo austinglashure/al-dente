@@ -23,6 +23,27 @@ enum Command {
     Gen(GenArgs),
     /// Write Clojure source for a smaller monorepo, for end-to-end timing.
     GenSrc(GenSrcArgs),
+    /// WPL.3: generate the synthetic corpus and write it into a Leña store.
+    LenaWrite(LenaWriteArgs),
+    /// WPL.3: read a Leña store written by `lena-write` back into nodes and edges.
+    LenaLoad(LoadArgs),
+    /// WPL.3: load a SQLite snapshot written by `gen`, for comparison.
+    SqliteLoad(LoadArgs),
+}
+
+#[derive(Debug, Args)]
+struct LenaWriteArgs {
+    #[command(flatten)]
+    spec: GenArgs,
+    /// A new directory for the store's files.
+    #[arg(long, default_value = "target/bench/lena-store")]
+    store: PathBuf,
+}
+
+#[derive(Debug, Args)]
+struct LoadArgs {
+    /// The store directory (`lena-load`) or snapshot file (`sqlite-load`).
+    path: PathBuf,
 }
 
 #[derive(Debug, Args)]
@@ -71,14 +92,17 @@ fn main() -> anyhow::Result<()> {
     match Cli::parse().command {
         Command::Gen(a) => gen_snapshot(a),
         Command::GenSrc(a) => gen_source(a),
+        Command::LenaWrite(a) => lena_write(a),
+        Command::LenaLoad(a) => lena_load(&a.path),
+        Command::SqliteLoad(a) => sqlite_load(&a.path),
     }
 }
 
-/// Generates and writes the synthetic snapshot, printing sizes and times.
+/// The corpus spec from the command line.
 ///
-/// Example: `gen_snapshot(defaults)` prints `wrote target/bench/synthetic.db: 300000 symbols, …`.
-fn gen_snapshot(a: GenArgs) -> anyhow::Result<()> {
-    let spec = Spec {
+/// Example: defaults give `Spec::default()`.
+fn spec_of(a: &GenArgs) -> Spec {
+    Spec {
         units: a.units,
         namespaces: a.namespaces,
         symbols: a.symbols,
@@ -86,7 +110,77 @@ fn gen_snapshot(a: GenArgs) -> anyhow::Result<()> {
         hubs: a.hubs,
         big_namespace: a.big_namespace,
         seed: a.seed,
-    };
+    }
+}
+
+/// Generates the corpus and writes it into a Leña store, printing the time.
+///
+/// Example: `bench lena-write --store target/bench/lena-store` prints `lena-write: … facts in …s`.
+fn lena_write(a: LenaWriteArgs) -> anyhow::Result<()> {
+    anyhow::ensure!(!a.store.exists(), "{} already exists", a.store.display());
+    let corpus = synthesize(&spec_of(&a.spec))?;
+    let nodes: Vec<_> = corpus.graph.nodes.values().cloned().collect();
+    let rt = tokio::runtime::Runtime::new()?;
+    let started = Instant::now();
+    let facts = rt.block_on(async {
+        let db = aldente_lena::store::open(&a.store)?;
+        aldente_lena::store::write(&db, &nodes, &corpus.graph.edges).await
+    })?;
+    let wrote = started.elapsed();
+    drop(rt);
+    println!(
+        "lena-write: {} nodes, {} edges, {facts} facts in {:.1}s (until the store was dropped: {:.1}s)",
+        nodes.len(),
+        corpus.graph.edges.len(),
+        wrote.as_secs_f64(),
+        started.elapsed().as_secs_f64()
+    );
+    Ok(())
+}
+
+/// Opens a Leña store and reads every node and edge, printing the time.
+///
+/// Example: `bench lena-load target/bench/lena-store` prints `lena-load: … nodes, … edges in …s`.
+fn lena_load(dir: &std::path::Path) -> anyhow::Result<()> {
+    let rt = tokio::runtime::Runtime::new()?;
+    let started = Instant::now();
+    let (nodes, edges) = rt.block_on(async {
+        let db = aldente_lena::store::open(dir)?;
+        let opened = started.elapsed();
+        let r = aldente_lena::store::read(&db).await;
+        println!("lena-load: opened in {:.2}s", opened.as_secs_f64());
+        r
+    })?;
+    println!(
+        "lena-load: {} nodes, {} edges in {:.1}s",
+        nodes.len(),
+        edges.len(),
+        started.elapsed().as_secs_f64()
+    );
+    Ok(())
+}
+
+/// Loads a SQLite snapshot, printing the time.
+///
+/// Example: `bench sqlite-load target/bench/synthetic.db` prints `sqlite-load: … nodes, … edges in …s`.
+fn sqlite_load(path: &std::path::Path) -> anyhow::Result<()> {
+    let started = Instant::now();
+    let snap = aldente_graph::snapshot::load(path)?
+        .ok_or_else(|| anyhow::anyhow!("{} is not a snapshot", path.display()))?;
+    println!(
+        "sqlite-load: {} nodes, {} edges in {:.1}s",
+        snap.graph.nodes.len(),
+        snap.graph.edges.len(),
+        started.elapsed().as_secs_f64()
+    );
+    Ok(())
+}
+
+/// Generates and writes the synthetic snapshot, printing sizes and times.
+///
+/// Example: `gen_snapshot(defaults)` prints `wrote target/bench/synthetic.db: 300000 symbols, …`.
+fn gen_snapshot(a: GenArgs) -> anyhow::Result<()> {
+    let spec = spec_of(&a);
     let started = Instant::now();
     let corpus = synthesize(&spec)?;
     let generated = started.elapsed();

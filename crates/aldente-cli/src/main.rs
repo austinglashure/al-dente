@@ -62,6 +62,9 @@ enum Command {
     Trace(commands::trace::TraceArgs),
     /// List build units, their source roots, and skipped files.
     Units(commands::units::UnitsArgs),
+    /// WPL.2: open a Leña store in DIR, write one fact, read it back.
+    #[command(hide = true, name = "lena-probe")]
+    LenaProbe { dir: std::path::PathBuf },
 }
 
 /// Parses arguments, runs the command and exits with its exit code.
@@ -91,6 +94,7 @@ fn main() -> std::process::ExitCode {
         Command::Schema(args) => commands::schema::run(args, cli.json),
         Command::Trace(args) => commands::trace::run(args, cli.json),
         Command::Units(args) => commands::units::run(args, cli.json),
+        Command::LenaProbe { dir } => lena_probe(dir),
     };
     match result {
         Ok(code) => std::process::ExitCode::from(code.code()),
@@ -101,4 +105,13 @@ fn main() -> std::process::ExitCode {
             std::process::ExitCode::from(aldente_model::ExitCode::Internal.code())
         }
     }
+}
+
+/// WPL.2: runs [`aldente_lena::probe`] and prints what came back.
+///
+/// Example: `aldente lena-probe /tmp/x` prints `ingested 7 facts; query: [[1]]`.
+fn lena_probe(dir: &std::path::Path) -> anyhow::Result<aldente_model::ExitCode> {
+    let (n, rows) = aldente_lena::probe(dir)?;
+    println!("ingested {n} facts; query: {rows}");
+    Ok(aldente_model::ExitCode::Success)
 }

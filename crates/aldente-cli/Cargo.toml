@@ -21,6 +21,8 @@ aldente-analysis.workspace = true
 aldente-rules.workspace = true
 aldente-clj.workspace = true
 aldente-graph.workspace = true
+# WPL.2 probe only.
+aldente-lena.workspace = true
 aldente-server.workspace = true
 aldente-model.workspace = true
 anyhow.workspace = true
