@@ -23,6 +23,13 @@ test.describe('hide Clojure core', () => {
     await expect(listed(page, 'ext:clj//clojure.core/let')).toHaveCount(0);
     await page.getByTestId('hide-core').uncheck();
     await expect(listed(page, 'ext:clj//clojure.core/let')).toBeVisible();
+    // Focus narrows the canvas to checkout's neighborhood, which has no
+    // library node. Undo the toggle and the focus (both are steps), then show
+    // core again on shop.core's view: the library comes back.
+    await page.getByTestId('undo').click();
+    await page.getByTestId('undo').click();
+    await expect(listed(page, 'ext:clj//clojure.core')).toHaveCount(0);
+    await page.getByTestId('hide-core').uncheck();
     await expect(listed(page, 'ext:clj//clojure.core')).toBeVisible();
   });
 });
