@@ -11,6 +11,11 @@ publish.workspace = true
 lena-core.workspace = true
 lena-protocol.workspace = true
 thiserror.workspace = true
+aldente-model.workspace = true
+# WPL.3: MesoDB opened directly with the :aldente/* extension (until U8).
+mesodb-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "io-util"] }
 
 [lints]

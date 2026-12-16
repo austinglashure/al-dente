@@ -3,6 +3,8 @@
 //! WPL.2 holds only a probe that proves the crates link and work in this
 //! workspace; the bridge proper is WPL.5.
 
+pub mod store;
+
 use std::path::Path;
 use std::sync::Arc;
 

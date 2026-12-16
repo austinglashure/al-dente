@@ -3,5 +3,6 @@
 
 pub mod clj_src;
 pub mod dist;
+pub mod lena;
 pub mod out;
 pub mod synth;
