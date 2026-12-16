@@ -3,8 +3,9 @@
 //! traversal needs are their own attributes; the rest of each node or edge
 //! rides along as JSON in `:aldente/rest`.
 //!
-//! Until upstream item U8 lands, Leña's own store rejects `:aldente/*`, so
-//! this opens MesoDB directly with Leña's schema plus the extension.
+//! Until upstream item U8 lands, Leña's own store would accept `:aldente/*`
+//! only untyped (MesoDB's on-the-fly schema), so this opens MesoDB directly
+//! with Leña's schema plus the extension declared.
 
 use std::collections::HashMap;
 use std::path::Path;
