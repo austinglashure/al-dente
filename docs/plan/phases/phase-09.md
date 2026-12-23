@@ -2,6 +2,12 @@
 
 Goal (M9): the performance budgets in `02-architecture.md` are met on a few-million-line corpus, and re-analysis after a small change is fast.
 
+This phase owns the **torture test** (D15): 300,000 symbols and 2,000,000 edges. Earlier phases are checked at the test standard instead (`02-architecture.md`).
+
+- Snapshot: `bench gen --torture`, then `bench sqlite-load target/bench/torture.db`.
+- Leña store: `bench lena-write --torture`, then `bench lena-load target/bench/lena-store`. Results so far are in `13-lena-integration.md` (WPL.3, "Full").
+- GUI: `ui/e2e/large.spec.ts` with `ALDENTE_E2E_TORTURE=1`.
+
 ## WP9.1 Benchmarks and profiling
 
 **Build**
@@ -9,7 +15,7 @@ Goal (M9): the performance budgets in `02-architecture.md` are met on a few-mill
 - A report command printing time and peak memory per pipeline stage; results appended to `docs/perf/history.md`.
 
 **Accept**
-- Baseline numbers recorded for every row of the budget table, with the gap to target.
+- Baseline numbers recorded for every row of the budget table at the test standard and on the torture test, with the gap to target.
 
 ## WP9.2 Pipeline tuning
 
@@ -41,7 +47,7 @@ Trimmed by D14 (2026-12-15): incremental indexing itself is Leña's (upstream it
 - API profiling on the large snapshot; caching of aggregate graphs and measure results; cancellation of superseded requests; background computation with progress for first-time measures.
 
 **Accept**
-- API 95th percentile under budget across a scripted session; the GUI walkthrough from M5 runs on the large corpus without a stall over one second.
+- API 95th percentile under budget across a scripted session; the GUI walkthrough from M5 runs on the torture corpus without a stall over one second.
 
 ## WP9.5 Optional: watch mode
 

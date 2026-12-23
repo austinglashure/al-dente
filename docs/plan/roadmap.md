@@ -16,7 +16,7 @@ Thirteen phases (Phase L added by D13). Each ends in something Austin can run. W
 | 6 | Outside world | Rule catalogs, vet report, ingress, egress, internal API links, datastores and data shape, surface view | M6: use cases 6 and 7 |
 | 7 | Dependency graph | Manifest and lockfile parsing, transitive resolution, conflict findings, `deps` commands and view | M7: use case 9 |
 | 8 | State machines | Detectors D1 to D4, `fsm` commands, diagram view | M8: use case 2 |
-| 9 | Scale and incremental | Benchmark corpus, tuning, proof that Leña's incremental re-index equals a full index, performance budgets met | M9: target scale proven |
+| 9 | Scale and incremental | Torture test (2,000,000 edges, D15), tuning, proof that Leña's incremental re-index equals a full index, performance budgets met | M9: target scale proven |
 | 10 | Python and TypeScript | Leña's Tree-sitter output labeled (D14), fixtures, catalogs and traces for both | M10: next-target languages |
 | 11 | Execution, Emacs, release | Execution gate, measured coverage, Emacs package, release builds, open-source readiness | M11: shippable |
 

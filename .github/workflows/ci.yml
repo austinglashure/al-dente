@@ -106,7 +106,8 @@ jobs:
           npx playwright install --with-deps chromium
           npm run e2e
 
-      # WP5.2: scale acceptance on the synthetic corpus (ui/e2e/large.spec.ts).
+      # Scale test at the test standard (D15; ui/e2e/large.spec.ts). The
+      # torture sizes are Phase 9's and do not run here.
       # Runners draw WebGL in software (SwiftShader: about 4 frames a second
       # locally, 35 on an integrated GPU), so time budgets are multiplied by
       # 10 here and the frame-rate floor is not checked (it needs ALDENTE_E2E_GPU=1).

@@ -116,11 +116,13 @@ Precedence: built-in defaults, then `<user config dir>/aldente/config.toml`, the
 
 ## Performance targets
 
-To be validated in Phase 9 against a 3-million-line corpus on an 8-core laptop. Treat them as budgets to measure, not promises.
+Checked against the **test standard** (D15): a graph the size of a real 2,100-file repository, about 29,700 nodes and 210,000 edges (`bench gen`), on an 8-core laptop. The targets are round numbers chosen when planning; treat them as budgets to measure, not promises.
+
+The **torture test** (3 million lines; 300,000 symbols and 2,000,000 edges, `bench gen --torture`) belongs to Phase 9. It gates nothing before then.
 
 | Operation | Target |
 |---|---|
-| Cold analysis, 3M lines | under 10 minutes |
+| Cold analysis | under 10 minutes |
 | Any command on an existing snapshot | under 5 seconds to first output |
 | `serve` ready on an existing snapshot | under 5 seconds |
 | API response, 95th percentile | under 300 ms |

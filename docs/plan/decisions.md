@@ -109,3 +109,11 @@ Matches Leña's manifest. Add the full license text as `LICENSE`, SPDX headers a
 **Lower fidelity is labeled, never hidden.** Every known fidelity gap of a Leña adapter appears in the blind-spot report for that language (for example "imports not resolved; calls matched by name", "ambiguous call names resolved to one candidate; other candidates not shown"), and its edges carry the certainty the mapping gives (`possible`, reason `name-match`, unless Leña says otherwise). This is how the over-approximate-and-label rule is kept while Leña catches up.
 
 **First uses.** Phase 10: Python and TypeScript from Leña's Tree-sitter adapter as it is (supersedes D11). Phase 9: incremental analysis is Leña's (U5); WP9.3 shrinks to an equivalence check.
+
+## D15. The test standard is a real repository's size; the torture test is Phase 9's
+
+**Decision** (Austin, 2026-12-23). Performance budgets and scale gates are checked against a graph the size of the repository Al Dente is meant for: 2,149 files, 9 units, 29,702 nodes, 210,442 edges as `aldente analyze` counted it. `bench gen` makes a synthetic one that size by default. The 300,000-symbol, 2,000,000-edge corpus becomes the torture test (`bench gen --torture`) and moves to Phase 9.
+
+**Why.** The large corpus was a planning assumption, not a size anyone needs yet, and it was deciding whether Leña could be used at all.
+
+**Effect.** WPL.3's gate is judged at the standard size. The budget numbers in `02-architecture.md` do not change.

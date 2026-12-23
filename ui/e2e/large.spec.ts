@@ -1,9 +1,12 @@
-// WP5.2 acceptance on the synthetic corpus (20 units, 8,000 namespaces,
-// 300,000 symbols, 2,000,000 edges). Opt-in: it needs release builds and
-// about a minute to generate the corpus the first time.
+// WP5.2's scale test on the synthetic corpus at the test standard (D15: 9
+// units, 2,100 namespaces, 27,500 symbols, 210,000 edges). Opt-in: it needs
+// release builds and generates the corpus the first time.
 //
 //   cargo build --release -p aldente-cli -p bench
 //   ALDENTE_E2E_LARGE=1 ALDENTE_BIN=../target/release/aldente npx playwright test e2e/large.spec.ts
+//
+// ALDENTE_E2E_TORTURE=1 as well runs Phase 9's torture test instead (20
+// units, 8,000 namespaces, 300,000 symbols, 2,000,000 edges).
 //
 // ALDENTE_E2E_RELAXED=<factor> multiplies the time budgets and divides the
 // frame-rate floor (for CI hardware; say so wherever the result is quoted).
@@ -18,7 +21,13 @@ import { repoFile, startSnapshotServer, type Server } from './server';
 
 const enabled = process.env.ALDENTE_E2E_LARGE === '1';
 const relax = Number(process.env.ALDENTE_E2E_RELAXED ?? '1');
-const corpus = repoFile('target/bench/synthetic.db');
+const torture = process.env.ALDENTE_E2E_TORTURE === '1';
+/** What the corpus holds: its file, `gen` flags, and the largest namespace
+ *  (`big_namespace` in crates/bench/src/synth.rs), paged 200 at a time. */
+const scale = torture
+  ? { file: 'target/bench/torture.db', flags: ['--torture'], bigNamespace: 5000 }
+  : { file: 'target/bench/standard.db', flags: [], bigNamespace: 1000 };
+const corpus = repoFile(scale.file);
 
 /** The node-list entry for a node ID. */
 const listed = (page: Page, id: string) => page.locator(`[data-testid="node-list"] [data-node-id="${id}"]`);
@@ -64,19 +73,19 @@ const useGpu = process.env.ALDENTE_E2E_GPU === '1';
 const gpu = useGpu ? ['--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=gl-egl'] : [];
 test.use({ launchOptions: { args: gpu } });
 
-test.describe('large synthetic corpus (WP5.2)', () => {
+test.describe(`${torture ? 'torture' : 'standard'} synthetic corpus (WP5.2)`, () => {
   test.skip(!enabled, 'set ALDENTE_E2E_LARGE=1 (see the header)');
   let server: Server;
   test.beforeAll(async () => {
     test.setTimeout(300_000);
     if (!existsSync(corpus)) {
-      execFileSync(repoFile('target/release/bench'), ['gen', '--out', corpus], { stdio: 'inherit' });
+      execFileSync(repoFile('target/release/bench'), ['gen', ...scale.flags, '--out', corpus], { stdio: 'inherit' });
     }
     server = await startSnapshotServer(corpus);
   });
   test.afterAll(() => server?.close());
 
-  test('initial view, a 5,000-symbol namespace in pages, and 30 frames a second', async ({ page }) => {
+  test('initial view, the largest namespace in pages, and 30 frames a second', async ({ page }) => {
     test.setTimeout(600_000);
     const started = Date.now();
     await page.goto(server.url);
@@ -108,7 +117,7 @@ test.describe('large synthetic corpus (WP5.2)', () => {
       if ((await action.count()) === 0) break;
     }
     console.log(`pages: ${pages}, ms each: ${times.join(' ')}`);
-    expect(pages).toBe(25);
+    expect(pages).toBe(scale.bigNamespace / 200);
 
     // Let the last layout land, then measure with everything on screen.
     await page.waitForTimeout(5000);
@@ -116,7 +125,7 @@ test.describe('large synthetic corpus (WP5.2)', () => {
     const nodes = Number(await canvas.getAttribute('data-nodes'));
     const edges = Number(await canvas.getAttribute('data-visible-edges'));
     console.log(`on screen: ${nodes} nodes, ${edges} edges`);
-    expect(nodes).toBeGreaterThanOrEqual(5000);
+    expect(nodes).toBeGreaterThanOrEqual(scale.bigNamespace);
     const fps = await framesPerSecond(page);
     console.log(`frames per second while zooming and panning: ${fps.toFixed(1)}${useGpu ? "" : " (software WebGL, floor not checked)"}`);
     // The 30 fps floor is about GPU drawing. In software WebGL (CI, or local

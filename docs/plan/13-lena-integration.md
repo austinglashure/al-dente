@@ -86,7 +86,7 @@ Leña's Clojure adapter replaces `aldente-clj` when, on clj-mini, clj-rules, hos
 
 ## Risks
 
-- **MesoDB at scale.** Unknown on the WP5.1 synthetic corpus (300,000 symbols, 2,000,000 edges). WPL.3 measures it before anything is built on it.
+- **MesoDB at scale.** Measured in WPL.3: at the test standard (D15) only peak memory while writing misses its budget; at the torture sizes load, write and memory all miss (Phase 9).
 - **Dependency weight.** `mesodb-core` pulls in arrow and datafusion: build time, binary size and `cargo deny` all need checking (WPL.2).
 - **Pace.** Al Dente work waits on Leña releases. Order the upstream items so the earliest Al Dente work packages unblock first (U8, U9, U7, then U1–U6).
 - **Windows.** MesoDB on Windows is untested. Windows CI is non-blocking (2026-11-20), so this is recorded, not a gate.
@@ -118,12 +118,15 @@ Leña's Clojure adapter replaces `aldente-clj` when, on clj-mini, clj-rules, hos
 |---|---|---|---|---|---|
 | 1/10: 30,861 nodes, 200,000 edges | SQLite | 1.9 s | 0.3 s | 36 MB | 0.17 / 0.19 GB |
 | | Leña | 2.2 s, then 11.5 s until the store closed | 3.1 s (0.6 s to open) | 2.7 GB | 5.5 / 1.3 GB |
+| **Test standard** (D15, run 2026-12-23): 29,650 nodes, 210,000 edges | SQLite | 2.3 s | 0.4 s | 37 MB | 0.17 / 0.19 GB |
+| | Leña | 2.6 s, 10.6 s in all until the store closed | 3.5 to 3.8 s over three runs (0.6 s to open) | 2.7 GB | 5.5 / 1.3 GB |
 | 1/5: 61,661 nodes, 400,000 edges | SQLite | 7.4 s | 0.7 s | 72 MB | 0.32 / 0.37 GB |
 | | Leña | 59.7 s, then 62 s until the store closed | 6.3 s (1.25 s to open) | 7.6 GB | 5.9 / 2.3 GB |
 | Full: 308,061 nodes, 2,000,000 edges | SQLite | 24.2 s | 4.1 s | 379 MB | 1.5 / 1.8 GB |
 | | Leña | 576 s, then 70 s until the store closed | 35.3 s (7.4 s to open) | 38 GB | 16.9 / 10.4 GB |
 
-- **The gate fails.** At full size Leña loads in 35.3 s against the 5-second `serve` budget (SQLite: 4.1 s), peaks at 16.9 GB of memory while writing and 10.4 GB while loading against the 4 GB budget, and takes 10.8 minutes to write, the whole cold-analysis budget before any analysis.
+- **Gate at the test standard (D15): one miss.** Load (3.8 s against 5 s), write and load memory are within budget. Peak memory while writing is 5.5 GB against 4 GB. That is what to ask Leña's owner about; tuning has not been tried. Load leaves about a second for the rest of `serve` startup, so check the whole start in WPL.7.
+- **At the torture sizes (Phase 9) the gate fails.** At full size Leña loads in 35.3 s against the 5-second `serve` budget (SQLite: 4.1 s), peaks at 16.9 GB of memory while writing and 10.4 GB while loading against the 4 GB budget, and takes 10.8 minutes to write, the whole cold-analysis budget before any analysis.
 - **Growth:** from 1/5 to full (5 times the data) the store grew 5 times (7.6 to 38 GB), write time 5.3 times, load 5.6 times, write memory 2.9 times. The jump between 1/10 and 1/5 was not representative. Most of the size is `now.idx`.
 - **Full size run 2026-12-15** (table above). Disk size is not a constraint (Austin); time and memory are.
 - **Not tried:** MesoDB's `Server` profile (bigger memtables, background log sync), fewer facts per edge, Arrow batches instead of `query_native` for loading. The first two are MesoDB and mapping tuning; the read path is what U7 would improve. None plausibly closes a 75-times size gap. That is a guess, not a measurement.

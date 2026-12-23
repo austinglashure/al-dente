@@ -50,8 +50,9 @@ npm run e2e                         # builds the binary, then browser tests
 Scale corpora (WP5.1; written under `target/bench/`):
 
 ```sh
-cargo run --release -p bench -- gen        # synthetic snapshot: 20 units, 8,000 namespaces, 300,000 symbols, 2M edges
-cargo run --release -- serve --snapshot target/bench/synthetic.db
+cargo run --release -p bench -- gen        # test standard: 9 units, 2,100 namespaces, 27,500 symbols, 210,000 edges
+cargo run --release -- serve --snapshot target/bench/standard.db
+cargo run --release -p bench -- gen --torture  # Phase 9 torture test: 300,000 symbols, 2M edges, in target/bench/torture.db
 cargo run --release -p bench -- gen-src    # Clojure source monorepo (200 namespaces, 5,000 functions), its own git repo
 cargo run --release -- analyze --timings --no-cache target/bench/src-corpus
 ```

@@ -32,11 +32,29 @@ pub struct Spec {
 }
 
 impl Default for Spec {
-    /// The plan's sizes: 20 units, 8,000 namespaces, 300,000 symbols,
-    /// 2,000,000 edges.
+    /// The test standard (D15), sized like a real 2,100-file repository:
+    /// 9 units, 2,100 namespaces, 27,500 symbols, 210,000 edges.
     ///
-    /// Example: `Spec::default().symbols` is `300_000`.
+    /// Example: `Spec::default().symbols` is `27_500`.
     fn default() -> Spec {
+        Spec {
+            units: 9,
+            namespaces: 2_100,
+            symbols: 27_500,
+            edges: 210_000,
+            hubs: 5,
+            big_namespace: 1_000,
+            seed: 1,
+        }
+    }
+}
+
+impl Spec {
+    /// The torture test (Phase 9): 20 units, 8,000 namespaces, 300,000
+    /// symbols, 2,000,000 edges.
+    ///
+    /// Example: `Spec::torture().symbols` is `300_000`.
+    pub fn torture() -> Spec {
         Spec {
             units: 20,
             namespaces: 8_000,
@@ -182,7 +200,7 @@ struct RawEdge {
 
 /// Generates the corpus for `spec`, the same for the same spec.
 ///
-/// Example: `synthesize(&Spec::default())?.graph.edges.len()` is `2_000_000`.
+/// Example: `synthesize(&Spec::default())?.graph.edges.len()` is `210_000`.
 pub fn synthesize(spec: &Spec) -> anyhow::Result<Corpus> {
     validate(spec)?;
     let mut rng = Rng::new(spec.seed);
@@ -679,7 +697,7 @@ fn require_edges(
 /// `clojure.core`. Callers and callees have heavy-tailed weights; most
 /// callees are near the caller; a few hubs take a large share.
 ///
-/// Example: with the default spec, about 1.6 million edges.
+/// Example: with `Spec::torture()`, about 1.6 million edges.
 fn call_edges(
     spec: &Spec,
     units: &[UnitPlan],
@@ -834,6 +852,18 @@ mod tests {
 
     fn count(graph: &Graph, kind: NodeKind) -> usize {
         graph.nodes.values().filter(|n| n.kind == kind).count()
+    }
+
+    #[test]
+    fn standard_and_torture_sizes() {
+        let c = synthesize(&Spec::default()).unwrap();
+        // The standard is a real repository's size (D15): about 29,700
+        // nodes and 210,000 edges.
+        assert!((29_000..31_000).contains(&c.graph.nodes.len()));
+        assert_eq!(c.graph.edges.len(), 210_000);
+        let t = Spec::torture();
+        assert_eq!((t.symbols, t.edges), (300_000, 2_000_000));
+        validate(&t).unwrap();
     }
 
     #[test]

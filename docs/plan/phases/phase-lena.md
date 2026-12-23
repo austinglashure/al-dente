@@ -21,7 +21,7 @@ Upstream items (U1–U9, C1–C5) are Leña PRs Austin brings; they are tracked 
 - If `cargo deny` cannot pass without allowing something new, stop and ask Austin.
 
 ### WPL.3 Scale check
-**Build:** a bench (`crates/bench`) that writes the WP5.1 synthetic corpus into a Leña store and loads it back into Al Dente's in-memory graph.
+**Build:** a bench (`crates/bench`) that writes the synthetic corpus (at the test standard, D15) into a Leña store and loads it back into Al Dente's in-memory graph.
 **Accept**
 - Write time, load time, store size and peak memory, next to the same numbers for the SQLite snapshot.
 - If load time misses the `aldente serve` budget in `02-architecture.md`, stop and write the case for Austin.
@@ -49,7 +49,7 @@ Upstream items (U1–U9, C1–C5) are Leña PRs Austin brings; they are tracked 
 **Accept:** round trip on clj-mini, clj-rules and hostile: the graph read back from Leña equals the graph built directly, node for node and edge for edge (certainty, reason, sites, blind spots included).
 
 ### WPL.7 Store cutover
-**Needs:** WPL.5, WPL.6, U1, and the Leña store meeting WPL.3's budget (held, Austin 2026-12-15).
+**Needs:** WPL.5, WPL.6, U1, and the Leña store meeting the budgets in `02-architecture.md` at the test standard (D15). Held (Austin, 2026-12-15); peak memory while writing is the one budget still missed.
 **Build:** the Leña store replaces the SQLite snapshot and cache in `aldente-graph` (`snapshot.rs`, `cache.rs`); the in-memory adjacency is built from it. The SQLite path stays behind a flag until WPL.10.
 **Accept**
 - Every existing golden file, CLI JSON schema test and Playwright test passes unchanged.

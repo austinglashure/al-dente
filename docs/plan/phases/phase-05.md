@@ -7,7 +7,7 @@ Read first: `06-gui.md`.
 ## WP5.1 Synthetic large corpus
 
 **Build**
-- A generator (`cargo run -p bench -- gen`) that writes a synthetic snapshot directly: configurable units (default 20), namespaces (8,000), symbols (300,000), edges (2,000,000) with realistic degree distribution, certainty mix and a few very high-degree hubs.
+- A generator (`cargo run -p bench -- gen`) that writes a synthetic snapshot directly: configurable units, namespaces, symbols and edges (defaults: the test standard, D15; `--torture` for the Phase 9 sizes) with realistic degree distribution, certainty mix and a few very high-degree hubs.
 - A second generator that writes actual Clojure source for a smaller corpus, for end-to-end timing.
 
 **Accept**
@@ -20,7 +20,7 @@ Read first: `06-gui.md`.
 - Client-side: aggregates drawn as sized clusters; expanding keeps positions stable; collapsing restores the aggregate; semantic zoom hides labels and low-weight edges when zoomed out.
 
 **Accept**
-- On the synthetic corpus: initial view under two seconds; expand a namespace of 5,000 symbols in pages; pan and zoom stay above 30 frames per second with 5,000 nodes and 20,000 edges on screen (Playwright trace on CI hardware, threshold relaxed there and noted).
+- On the synthetic corpus (met at the torture sizes on 2026-11-16; CI checks the test standard since D15): initial view under two seconds; expand a namespace of 5,000 symbols in pages; pan and zoom stay above 30 frames per second with 5,000 nodes and 20,000 edges on screen (Playwright trace on CI hardware, threshold relaxed there and noted).
 - No API response exceeds the payload cap (asserted by a middleware in tests).
 
 ## WP5.3 Pruning workspace

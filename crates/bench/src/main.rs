@@ -46,26 +46,34 @@ struct LoadArgs {
     path: PathBuf,
 }
 
+/// Sizes left out come from the preset: the test standard, or the torture
+/// test with `--torture`.
 #[derive(Debug, Args)]
 struct GenArgs {
-    #[arg(long, default_value_t = Spec::default().units)]
-    units: usize,
-    #[arg(long, default_value_t = Spec::default().namespaces)]
-    namespaces: usize,
-    #[arg(long, default_value_t = Spec::default().symbols)]
-    symbols: usize,
+    /// Start from the Phase 9 torture sizes (300,000 symbols, 2,000,000
+    /// edges) instead of the test standard (27,500 and 210,000).
+    #[arg(long)]
+    torture: bool,
+    #[arg(long)]
+    units: Option<usize>,
+    #[arg(long)]
+    namespaces: Option<usize>,
+    #[arg(long)]
+    symbols: Option<usize>,
     /// Every edge, `contains` and `requires` included.
-    #[arg(long, default_value_t = Spec::default().edges)]
-    edges: usize,
-    #[arg(long, default_value_t = Spec::default().hubs)]
-    hubs: usize,
+    #[arg(long)]
+    edges: Option<usize>,
+    #[arg(long)]
+    hubs: Option<usize>,
     /// Symbols in the largest namespace.
-    #[arg(long, default_value_t = Spec::default().big_namespace)]
-    big_namespace: usize,
-    #[arg(long, default_value_t = Spec::default().seed)]
-    seed: u64,
-    #[arg(long, default_value = "target/bench/synthetic.db")]
-    out: PathBuf,
+    #[arg(long)]
+    big_namespace: Option<usize>,
+    #[arg(long)]
+    seed: Option<u64>,
+    /// The snapshot file [default: target/bench/standard.db, or
+    /// target/bench/torture.db with --torture].
+    #[arg(long)]
+    out: Option<PathBuf>,
 }
 
 #[derive(Debug, Args)]
@@ -98,19 +106,36 @@ fn main() -> anyhow::Result<()> {
     }
 }
 
-/// The corpus spec from the command line.
+/// The corpus spec from the command line: the preset, with any size given
+/// on the command line in its place.
 ///
-/// Example: defaults give `Spec::default()`.
+/// Example: no arguments give `Spec::default()`, `--torture` gives `Spec::torture()`.
 fn spec_of(a: &GenArgs) -> Spec {
+    let preset = if a.torture {
+        Spec::torture()
+    } else {
+        Spec::default()
+    };
     Spec {
-        units: a.units,
-        namespaces: a.namespaces,
-        symbols: a.symbols,
-        edges: a.edges,
-        hubs: a.hubs,
-        big_namespace: a.big_namespace,
-        seed: a.seed,
+        units: a.units.unwrap_or(preset.units),
+        namespaces: a.namespaces.unwrap_or(preset.namespaces),
+        symbols: a.symbols.unwrap_or(preset.symbols),
+        edges: a.edges.unwrap_or(preset.edges),
+        hubs: a.hubs.unwrap_or(preset.hubs),
+        big_namespace: a.big_namespace.unwrap_or(preset.big_namespace),
+        seed: a.seed.unwrap_or(preset.seed),
     }
+}
+
+/// Where `gen` writes. Each preset has its own file, so one is never
+/// mistaken for the other.
+///
+/// Example: `--torture` gives `target/bench/torture.db`.
+fn out_of(a: &GenArgs) -> PathBuf {
+    let name = if a.torture { "torture" } else { "standard" };
+    a.out
+        .clone()
+        .unwrap_or_else(|| PathBuf::from(format!("target/bench/{name}.db")))
 }
 
 /// Generates the corpus and writes it into a Leña store, printing the time.
@@ -162,7 +187,7 @@ fn lena_load(dir: &std::path::Path) -> anyhow::Result<()> {
 
 /// Loads a SQLite snapshot, printing the time.
 ///
-/// Example: `bench sqlite-load target/bench/synthetic.db` prints `sqlite-load: … nodes, … edges in …s`.
+/// Example: `bench sqlite-load target/bench/standard.db` prints `sqlite-load: … nodes, … edges in …s`.
 fn sqlite_load(path: &std::path::Path) -> anyhow::Result<()> {
     let started = Instant::now();
     let snap = aldente_graph::snapshot::load(path)?
@@ -178,22 +203,23 @@ fn sqlite_load(path: &std::path::Path) -> anyhow::Result<()> {
 
 /// Generates and writes the synthetic snapshot, printing sizes and times.
 ///
-/// Example: `gen_snapshot(defaults)` prints `wrote target/bench/synthetic.db: 300000 symbols, …`.
+/// Example: `gen_snapshot(defaults)` prints `wrote target/bench/standard.db: 29650 nodes, …`.
 fn gen_snapshot(a: GenArgs) -> anyhow::Result<()> {
     let spec = spec_of(&a);
+    let out = out_of(&a);
     let started = Instant::now();
     let corpus = synthesize(&spec)?;
     let generated = started.elapsed();
     let snap = to_snapshot(&spec, corpus);
     let (nodes, edges) = (snap.graph.nodes.len(), snap.graph.edges.len());
-    write(&a.out, &snap)?;
+    write(&out, &snap)?;
     println!(
         "wrote {}: {nodes} nodes, {edges} edges (generated in {:.1}s, written in {:.1}s)",
-        a.out.display(),
+        out.display(),
         generated.as_secs_f64(),
         (started.elapsed() - generated).as_secs_f64()
     );
-    println!("open it with: aldente serve --snapshot {}", a.out.display());
+    println!("open it with: aldente serve --snapshot {}", out.display());
     Ok(())
 }
 
@@ -236,4 +262,44 @@ fn git_init(dir: &std::path::Path) -> anyhow::Result<()> {
         .map_err(|e| anyhow::anyhow!("cannot run git ({e}); git is required"))?;
     anyhow::ensure!(status.success(), "git init failed in {}", dir.display());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn gen_args(args: &[&str]) -> GenArgs {
+        let full = ["bench", "gen"].iter().chain(args);
+        match Cli::try_parse_from(full).unwrap().command {
+            Command::Gen(a) => a,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn sizes_come_from_the_preset_unless_given() {
+        assert_eq!(spec_of(&gen_args(&[])), Spec::default());
+        assert_eq!(spec_of(&gen_args(&["--torture"])), Spec::torture());
+        let mixed = spec_of(&gen_args(&["--torture", "--units", "7"]));
+        assert_eq!(
+            mixed,
+            Spec {
+                units: 7,
+                ..Spec::torture()
+            }
+        );
+    }
+
+    #[test]
+    fn each_preset_has_its_own_file() {
+        assert_eq!(
+            out_of(&gen_args(&[])),
+            PathBuf::from("target/bench/standard.db")
+        );
+        assert_eq!(
+            out_of(&gen_args(&["--torture"])),
+            PathBuf::from("target/bench/torture.db")
+        );
+        assert_eq!(out_of(&gen_args(&["--out", "x.db"])), PathBuf::from("x.db"));
+    }
 }
