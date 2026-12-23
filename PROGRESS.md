@@ -2,7 +2,7 @@
 
 Update at the end of every session: tick finished work packages, add a dated note. Notes are for the next session: what was decided, what surprised you, what is half done.
 
-**Current:** Phase L (Leña integration, D13). WPL.1–WPL.4 are done; WPL.5 and WPL.6 wait on upstream Leña changes (U7, U8, U9; specs in `docs/plan/14-lena-upstream-specs.md`). Scale is judged at the test standard since D15 (2026-12-23); the torture test is Phase 9's. Phase 5 is paused: WP5.6 (M5 session) and WP5.7 (more UI dogfooding to come). Phase 0 to Phase 4 done; WP5.1–WP5.5 done. CI is green on Linux and macOS; Windows is paused and non-blocking (see the 2026-11-20 notes).
+**Current:** Phase L (Leña integration, D13). WPL.1–WPL.4 are done; WPL.5 and WPL.6 wait on upstream Leña changes (U7, U8, U9; specs in `docs/plan/14-lena-upstream-specs.md`). Scale is judged at the test standard since D15 (2026-12-23); the torture test is Phase 9's. Meanwhile Phase 5 is active again (Austin, 2026-12-23): WP5.7, more UI changes from dogfooding. WP5.6 closes when the changes Austin marks blocking are done; its 30-minute session is done. Phase 0 to Phase 4 done; WP5.1–WP5.5 done. CI is green on Linux and macOS; Windows is paused and non-blocking (see the 2026-11-20 notes).
 
 ## Phase 0. Foundations
 - [x] WP0.1 Workspace, license, CI
@@ -174,6 +174,7 @@ Leña enhancements (D14; Austin; not blocking; definitions in `13-lena-integrati
 
 (Newest first. `YYYY-MM-DD WPx.y: note`.)
 
+- 2026-12-23 WP5.6/WP5.7 (Austin): **the 30-minute M5 session on his own repository is done.** He dogfoods as he goes: asks for a change, then checks it on that repository. The WP5.7 checklist is the friction list. More changes are coming, so both stay open; ask him which of them block M5.
 - 2026-12-23 **D15** (Austin): the test standard is now a real repository's size (29,702 nodes, 210,442 edges), and the 2,000,000-edge corpus is Phase 9's torture test. `bench gen` and `bench lena-write` default to the standard and take `--torture`; files are `target/bench/standard.db` and `torture.db` (the old `synthetic.db` is unused). `ui/e2e/large.spec.ts` and its CI step run the standard; `ALDENTE_E2E_TORTURE=1` runs the old sizes. Measured at the standard: Leña writes in 10.6 s and loads in 3.5 to 3.8 s; **only peak write memory misses** (5.5 GB against 4 GB), so WPL.7 stays held on that and its upstream items. **Chosen:** the largest synthetic namespace has 1,000 symbols (the real repository's largest is not known).
 - 2026-12-23 Seen when Austin analyzed that repository, not fixed yet: (a) clj-kondo records we could not read were skipped (15 protocol-impls: null where a string is expected; 1 var-definition: a sequence where a string is expected); (b) `manifest-error` "expected `{` after namespaced map prefix" on a `bb.edn` and a `deps.edn`, possibly our EDN reader (unconfirmed); (c) many services without their own manifest fall into the root unit, so the service overview shows them as one box (matters for M5).
 - 2026-12-15 WPL.3 **full size run** (Austin asked): Leña write 576 s plus 70 s to close, 16.9 GB peak memory, 38 GB store; load 35.3 s, 10.4 GB peak. SQLite: write 24 s, load 4.1 s, 379 MB, under 2 GB. Corrects the previous note: memory **is** a blocker (4 GB budget); write time is about 11 minutes, not hours. Table in `13-lena-integration.md`.
