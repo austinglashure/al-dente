@@ -134,6 +134,7 @@ Leña's Clojure adapter replaces `aldente-clj` when, on clj-mini, clj-rules, hos
 | | Leña | 2.2 s, then 11.5 s until the store closed | 3.1 s (0.6 s to open) | 2.7 GB | 5.5 / 1.3 GB |
 | **Test standard** (D15, run 2026-12-23): 29,650 nodes, 210,000 edges | SQLite | 2.3 s | 0.4 s | 37 MB | 0.17 / 0.19 GB |
 | | Leña | 2.6 s, 10.6 s in all until the store closed | 3.5 to 3.8 s over three runs (0.6 s to open) | 2.7 GB | 5.5 / 1.3 GB |
+| | Leña 0.3.0 (2026-12-28, two runs) | 31 to 41 s, 43 to 56 s in all | 3.2 s (1.0 s to open) | 3.3 GB | 3.9 to 4.3 / 2.2 GB |
 | 1/5: 61,661 nodes, 400,000 edges | SQLite | 7.4 s | 0.7 s | 72 MB | 0.32 / 0.37 GB |
 | | Leña | 59.7 s, then 62 s until the store closed | 6.3 s (1.25 s to open) | 7.6 GB | 5.9 / 2.3 GB |
 | Full: 308,061 nodes, 2,000,000 edges | SQLite | 24.2 s | 4.1 s | 379 MB | 1.5 / 1.8 GB |

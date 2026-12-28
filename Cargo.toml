@@ -8,7 +8,7 @@ default-members = ["crates/aldente-cli"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.89"
+rust-version = "1.90"
 license = "AGPL-3.0-only"
 publish = false
 
@@ -45,10 +45,10 @@ aldente-rules = { path = "crates/aldente-rules" }
 aldente-analysis = { path = "crates/aldente-analysis" }
 aldente-lena = { path = "crates/aldente-lena" }
 # Leña, linked as crates (D13).
-lena-core = "0.1.11"
-lena-protocol = "0.1.11"
-# The store under lena-core; same version lena-core 0.1.11 uses.
-mesodb-core = "0.2.2"
+lena-core = "0.3.0"
+lena-protocol = "0.3.0"
+# The store under lena-core; same version lena-core 0.3.0 uses.
+mesodb-core = "0.4.1"
 bench = { path = "crates/bench" }
 # dev-only
 jsonschema = { version = "0.61", default-features = false }

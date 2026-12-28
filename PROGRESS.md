@@ -74,7 +74,7 @@ Update at the end of every session: tick finished work packages, add a dated not
 - [x] WPL.2 Dependency check
 - [x] WPL.3 Scale check (at the test standard, D15: only write memory misses, 5.5 GB against 4 GB)
 - [x] WPL.4 Adapter safety audit
-- [ ] WPL.4b Upgrade to Leña 0.3.0 and MesoDB 0.4.1
+- [x] WPL.4b Upgrade to Leña 0.3.0 and MesoDB 0.4.1
 - [ ] WPL.5 Bridge crate
 - [ ] WPL.6 Clojure facts into the Leña store
 - [ ] WPL.7 Store cutover (hold lifted, D16)

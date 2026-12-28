@@ -24,7 +24,8 @@ pub enum ProbeError {
 const PROBE_TX: &[u8] = b"[[:db/add 1 :entity/type :type/module] [:db/add 1 :entity/language :lang/clojure] [:db/add 1 :symbol/fqsn \"clj:probe\"] [:db/add 1 :symbol/module \"probe\"] [:db/add 1 :symbol/name \"probe\"] [:db/add 1 :symbol/kind :kind/module] [:db/add 1 :location/file \"probe.clj\"]]\n";
 
 /// Opens (or creates) a Leña store in `dir`, ingests one module fact and
-/// queries it back. Returns the facts ingested and the query result as JSON.
+/// queries it back. MesoDB writes its files next to the path it is given, so
+/// the store is `dir/db` and everything stays in `dir`. Returns the facts ingested and the query result as JSON.
 ///
 /// Example: `probe(Path::new("/tmp/x"))` gives `Ok((7, "[[1]]"))` or similar.
 pub fn probe(dir: &Path) -> Result<(usize, String), ProbeError> {
@@ -32,7 +33,8 @@ pub fn probe(dir: &Path) -> Result<(usize, String), ProbeError> {
         .enable_all()
         .build()?;
     rt.block_on(async {
-        let db = Arc::new(LenaDb::open(dir).map_err(|e| ProbeError::Store(e.to_string()))?);
+        let db =
+            Arc::new(LenaDb::open(dir.join("db")).map_err(|e| ProbeError::Store(e.to_string()))?);
         let n = lena_core::ingest::ingest_stream(&db, PROBE_TX, true, false, "probe")
             .await
             .map_err(|e| ProbeError::Store(e.to_string()))?;
@@ -49,12 +51,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_fact_goes_in_and_comes_back() {
-        let dir = std::env::temp_dir().join(format!("aldente-lena-probe-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let (n, rows) = probe(&dir).unwrap();
+    fn a_fact_goes_in_and_comes_back_and_files_stay_in_the_store_directory() {
+        let parent =
+            std::env::temp_dir().join(format!("aldente-lena-probe-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&parent);
+        std::fs::create_dir_all(&parent).unwrap();
+        let (n, rows) = probe(&parent.join("store")).unwrap();
         assert!(n > 0, "{n}");
-        assert!(rows.contains('1'), "{rows}");
-        let _ = std::fs::remove_dir_all(&dir);
+        assert!(rows.contains("\"e\""), "{rows}");
+        let beside: Vec<_> = std::fs::read_dir(&parent)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(
+            beside,
+            ["store"],
+            "MesoDB writes next to the path it is given"
+        );
+        let _ = std::fs::remove_dir_all(&parent);
     }
 }
