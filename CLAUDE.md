@@ -23,6 +23,14 @@ The plan lives in `docs/plan/`. `PROGRESS.md` says what is done and what is next
 - **Nothing leaves the machine.** No telemetry, no network calls except the git fetch the user asked for and the explicitly opted-in dependency metadata lookups.
 - **License hygiene.** AGPL-3.0-only. Dependencies must pass `cargo deny check`. clj-kondo is EPL-licensed: call it as a separate process, never link or bundle it.
 
+## Branches
+
+- **Straight to `main`:** small fixes, docs, and anything finished in one sitting with all checks passing.
+- **Own branch, one per work package:** anything that spans sessions, changes a default, needs Austin to try it first, or might be thrown away. Branch from `main` and name it after the work package, for example `wpl7-lena-store`.
+- **Merge** when the acceptance criteria are met, all checks pass and Austin has tried anything visible. Use a merge commit (`git merge --no-ff`), so one revert undoes the feature.
+- After merging, ask Austin before deleting the branch.
+- No pull requests. To get CI on every system before merging, ask Austin to approve pushing the branch.
+
 ## Conventions
 
 - Rust stable, edition 2024, workspace at the repo root. No `unsafe`. No `unwrap` or `expect` outside tests; use `thiserror` in libraries and `anyhow` in the binary.
