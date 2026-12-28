@@ -55,8 +55,8 @@ impl Loaded {
 }
 
 impl Loaded {
-    /// Where computed analyses are kept: the snapshot file's
-    /// `analysis_result` table, or memory when the snapshot was not saved.
+    /// Where computed analyses are kept: the snapshot,
+    /// or memory when the snapshot was not saved.
     ///
     /// Example: `measures(&graph, &spec, loaded.store().as_ref())`.
     pub fn store(&self) -> Box<dyn aldente_analysis::measures::cache::ResultStore> {
@@ -65,7 +65,9 @@ impl Loaded {
             .and_then(|d| Layout::open(&d).ok())
             .map(|l| aldente_graph::snapshot::path_for(&l.snapshots, &self.outcome.snapshot.key));
         match path {
-            Some(p) if self.outcome.store_error.is_none() && p.is_file() => {
+            Some(p)
+                if self.outcome.store_error.is_none() && aldente_graph::snapshot::exists(&p) =>
+            {
                 Box::new(SnapshotStore(p))
             }
             _ => Box::new(MemoryStore::default()),

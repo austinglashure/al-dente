@@ -127,7 +127,9 @@ version = "0.1.0"
 dependencies = [
  "aldente-acquire",
  "aldente-adapter",
+ "aldente-lena",
  "aldente-model",
+ "blake3",
  "rayon",
  "regex",
  "rusqlite",

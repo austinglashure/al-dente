@@ -28,7 +28,7 @@ pub struct Layout {
     pub root: PathBuf,
     /// Remote clones: `repos/<host>/<owner>/<name>`.
     pub repos: PathBuf,
-    /// `snapshots/<hex>.db`, where the key is `b3:<hex>` (no `:` in file
+    /// `snapshots/<hex>.lena` (or `.db`), where the key is `b3:<hex>` (no `:` in file
     /// names, which Windows forbids).
     pub snapshots: PathBuf,
     /// Scratch space, including git's empty config and template.
@@ -66,7 +66,10 @@ impl Layout {
             .flatten()
             .filter_map(|e| {
                 let name = e.file_name().to_string_lossy().into_owned();
-                let key = format!("b3:{}", name.strip_suffix(".db")?);
+                let key = format!(
+                    "b3:{}",
+                    name.strip_suffix(".lena").or(name.strip_suffix(".db"))?
+                );
                 Some(CachedSnapshot {
                     key,
                     bytes: size(&e.path()),
@@ -248,6 +251,8 @@ mod tests {
         fs::create_dir_all(clone.join(".git")).unwrap();
         fs::write(clone.join("x.clj"), "12345").unwrap();
         fs::write(layout.snapshots.join("00.db"), "123").unwrap();
+        fs::create_dir_all(layout.snapshots.join("01.lena/store")).unwrap();
+        fs::write(layout.snapshots.join("01.lena/store/x"), "12").unwrap();
         fs::write(layout.tmp.join("leftover"), "1").unwrap();
 
         let report = layout.list();
@@ -260,20 +265,29 @@ mod tests {
         );
         assert_eq!(
             report.snapshots,
-            [CachedSnapshot {
-                key: "b3:00".into(),
-                bytes: 3
-            }]
+            [
+                CachedSnapshot {
+                    key: "b3:00".into(),
+                    bytes: 3
+                },
+                CachedSnapshot {
+                    key: "b3:01".into(),
+                    bytes: 2
+                }
+            ]
         );
-        assert_eq!(report.bytes, 9);
+        assert_eq!(report.bytes, 11);
 
         let gc = layout.gc().unwrap();
         assert_eq!(gc.removed, ["tmp/leftover"]);
         assert!(clone.exists());
 
         let cleared = layout.clear().unwrap();
-        assert_eq!(cleared.removed, ["repos/github.com", "snapshots/00.db"]);
-        assert_eq!(cleared.bytes, 8);
+        assert_eq!(
+            cleared.removed,
+            ["repos/github.com", "snapshots/00.db", "snapshots/01.lena"]
+        );
+        assert_eq!(cleared.bytes, 10);
         assert!(layout.repos.exists() && fs::read_dir(&layout.repos).unwrap().next().is_none());
         fs::remove_dir_all(root).unwrap();
     }

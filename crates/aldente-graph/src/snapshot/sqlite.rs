@@ -1,55 +1,17 @@
-//! The SQLite snapshot (`02-architecture.md`, "Snapshots and the cache").
-//!
-//! One file per key, `snapshots/<hex>.db`, written in one transaction to a
-//! temporary file and renamed into place. A file whose schema version differs
-//! from [`SCHEMA_VERSION`], or that cannot be read, is treated as absent.
+//! The SQLite snapshot format, kept behind `ALDENTE_STORE=sqlite` until
+//! WPL.10. One file per key, `snapshots/<hex>.db`, written in one transaction
+//! to a temporary file and renamed into place.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use aldente_adapter::LiteralFact;
-use aldente_model::{BlindSpot, Diagnostic, Edge, Node, NodeId, RepoPath, Site, UnitInfo};
+use aldente_model::{BlindSpot, Diagnostic, Edge, Node, NodeId, RepoPath, Site};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
-use thiserror::Error;
 
+use super::{SCHEMA_VERSION, Snapshot, StoreError, literal_kind};
 use crate::build::Graph;
-
-/// Bump when the tables or the meaning of stored data change.
-pub const SCHEMA_VERSION: &str = "4";
-
-/// A stored analysis.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Snapshot {
-    /// `b3:<hex>`.
-    pub key: String,
-    /// Where it came from: the URL, or the canonical local path.
-    pub repo: String,
-    /// The commit checked out, when the target is a git repository.
-    pub rev: Option<String>,
-    /// Whether a `.git` was found.
-    pub git: bool,
-    /// Al Dente's version.
-    pub analyzer: String,
-    pub units: Vec<UnitInfo>,
-    /// Every analyzed source file with its content hash, sorted. `/source`
-    /// serves only these.
-    pub files: Vec<(RepoPath, String)>,
-    pub graph: Graph,
-}
-
-/// Why a snapshot could not be written or read.
-#[derive(Debug, Error)]
-pub enum StoreError {
-    #[error("sqlite: {0}")]
-    Sqlite(#[from] rusqlite::Error),
-    #[error("json: {0}")]
-    Json(#[from] serde_json::Error),
-    #[error("io: {0}")]
-    Io(#[from] std::io::Error),
-    #[error("bad stored value: {0}")]
-    Bad(String),
-}
 
 const TABLES: &str = "
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -72,17 +34,10 @@ CREATE INDEX edge_dst ON edge(dst);
 CREATE INDEX site_edge ON site(edge);
 ";
 
-/// The file for a key: `<dir>/<hex>.db`.
-///
-/// Example: `path_for(dir, "b3:abcd")` is `dir/abcd.db`.
-pub fn path_for(dir: &Path, key: &str) -> PathBuf {
-    dir.join(format!("{}.db", key.strip_prefix("b3:").unwrap_or(key)))
-}
-
 /// Writes `snap` to `path` atomically (temporary file, one transaction, rename).
 ///
 /// Example: `write(&path_for(dir, &snap.key), &snap)` creates `dir/<hex>.db`.
-pub fn write(path: &Path, snap: &Snapshot) -> Result<(), StoreError> {
+pub(super) fn write(path: &Path, snap: &Snapshot) -> Result<(), StoreError> {
     let tmp = path.with_extension(format!("db.tmp-{}", std::process::id()));
     if tmp.exists() {
         std::fs::remove_file(&tmp)?;
@@ -201,7 +156,7 @@ fn write_file(path: &Path, snap: &Snapshot) -> Result<(), StoreError> {
 /// the graph. `Ok(None)` for anything [`load`] would also refuse.
 ///
 /// Example: `read_meta(&path)` gives `Some(("/home/u/proj", Some("1d2f…")))`.
-pub fn read_meta(path: &Path) -> Result<Option<(String, Option<String>)>, StoreError> {
+pub(super) fn read_meta(path: &Path) -> Result<Option<(String, Option<String>)>, StoreError> {
     if !path.is_file() {
         return Ok(None);
     }
@@ -223,7 +178,11 @@ pub fn read_meta(path: &Path) -> Result<Option<(String, Option<String>)>, StoreE
 ///
 /// Example: after `write_result(&path, "measures", "{…}", "[1]")`,
 /// `read_result(&path, "measures", "{…}")` is `Ok(Some("[1]"))`.
-pub fn read_result(path: &Path, name: &str, params: &str) -> Result<Option<String>, StoreError> {
+pub(super) fn read_result(
+    path: &Path,
+    name: &str,
+    params: &str,
+) -> Result<Option<String>, StoreError> {
     if !path.is_file() {
         return Ok(None);
     }
@@ -240,7 +199,12 @@ pub fn read_result(path: &Path, name: &str, params: &str) -> Result<Option<Strin
 /// Stores (or replaces) an analysis result in an existing snapshot file.
 ///
 /// Example: see [`read_result`].
-pub fn write_result(path: &Path, name: &str, params: &str, json: &str) -> Result<(), StoreError> {
+pub(super) fn write_result(
+    path: &Path,
+    name: &str,
+    params: &str,
+    json: &str,
+) -> Result<(), StoreError> {
     if !path.is_file() {
         return Err(StoreError::Bad(format!(
             "no snapshot at {}",
@@ -260,7 +224,7 @@ pub fn write_result(path: &Path, name: &str, params: &str, json: &str) -> Result
 /// version, or is not a snapshot at all.
 ///
 /// Example: `load(&path_for(dir, key))` after [`write`] gives the same snapshot.
-pub fn load(path: &Path) -> Result<Option<Snapshot>, StoreError> {
+pub(super) fn load(path: &Path) -> Result<Option<Snapshot>, StoreError> {
     if !path.is_file() {
         return Ok(None);
     }
@@ -437,187 +401,23 @@ fn untoken<T: serde::de::DeserializeOwned>(s: &str) -> Result<T, StoreError> {
     ))?)
 }
 
-/// The static literal kind for a stored string.
+/// The repository and creation time (seconds) of a snapshot file, for
+/// pruning; `None` when it cannot be read.
 ///
-/// Example: `literal_kind("keyword")` is `Ok("keyword")`.
-fn literal_kind(s: &str) -> Result<&'static str, StoreError> {
-    ["string", "keyword", "number", "regex"]
-        .into_iter()
-        .find(|k| *k == s)
-        .ok_or_else(|| StoreError::Bad(format!("literal kind {s:?}")))
-}
-
-/// Deletes all but the newest `keep` snapshots per repository in `dir`.
-/// Unreadable files and leftover temporary files are removed too. Returns
-/// the removed names (as `snapshots/<file>`, sorted) and their total size.
-///
-/// Example: six snapshots of one repository and `keep = 5` removes the oldest.
-pub fn prune(dir: &Path, keep: usize) -> Result<(Vec<String>, u64), StoreError> {
-    let mut by_repo: BTreeMap<String, Vec<(u64, PathBuf)>> = BTreeMap::new();
-    let mut doomed: Vec<PathBuf> = Vec::new();
-    for entry in std::fs::read_dir(dir)?.flatten() {
-        let path = entry.path();
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name.contains(".db.tmp-") {
-            doomed.push(path);
-            continue;
-        }
-        if !name.ends_with(".db") {
-            continue;
-        }
-        let info = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY)
-            .ok()
-            .and_then(|c| {
-                Some((
-                    meta(&c, "repo").ok()??,
-                    meta(&c, "created").ok()??.parse::<u64>().ok()?,
-                ))
-            });
-        match info {
-            Some((repo, created)) => by_repo.entry(repo).or_default().push((created, path)),
-            None => doomed.push(path),
-        }
-    }
-    for mut snaps in by_repo.into_values() {
-        snaps.sort_by(|a, b| b.cmp(a));
-        doomed.extend(snaps.into_iter().skip(keep).map(|(_, p)| p));
-    }
-    let mut removed = Vec::new();
-    let mut bytes = 0;
-    for path in doomed {
-        bytes += std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-        std::fs::remove_file(&path)?;
-        removed.push(format!(
-            "snapshots/{}",
-            path.file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default()
-        ));
-    }
-    removed.sort();
-    Ok((removed, bytes))
+/// Example: `created(&path)` gives `Some(("/repo", 1790000000))`.
+pub(super) fn created(path: &Path) -> Option<(String, u64)> {
+    let c = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
+    Some((
+        meta(&c, "repo").ok()??,
+        meta(&c, "created").ok()??.parse().ok()?,
+    ))
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::tests::{sample, scratch};
     use super::*;
-    use aldente_model::{Certainty, EdgeKind, NodeKind, Reason};
-    use std::collections::BTreeSet;
-    use std::str::FromStr;
-
-    fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("aldente-snap-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
-    fn sample(key: &str, repo: &str) -> Snapshot {
-        let mut graph = Graph::default();
-        for id in ["clj:.//a/f", "ext:clj//clojure.core/map"] {
-            let id = NodeId::from_str(id).unwrap();
-            graph.nodes.insert(
-                id.clone(),
-                Node {
-                    id: id.clone(),
-                    kind: id.kind(),
-                    subkind: None,
-                    name: "x".into(),
-                    namespace: None,
-                    unit: None,
-                    langs: BTreeSet::new(),
-                    flags: BTreeSet::new(),
-                    loc: None,
-                    doc: Some("doc with 'quotes' and \u{1b}".into()),
-                    signature: None,
-                    members: None,
-                    symbols: None,
-                },
-            );
-        }
-        graph.edges.push(Edge {
-            from: NodeId::from_str("clj:.//a/f").unwrap(),
-            to: NodeId::from_str("ext:clj//clojure.core/map").unwrap(),
-            kind: EdgeKind::Calls,
-            certainty: Some(Certainty::Certain),
-            reason: Some(Reason::Direct),
-            lang: None,
-            sites: vec![
-                Site {
-                    file: RepoPath::parse("a.clj").unwrap(),
-                    line: 2,
-                    col: 3,
-                },
-                Site {
-                    file: RepoPath::parse("a.clj").unwrap(),
-                    line: 9,
-                    col: 1,
-                },
-            ],
-            count: None,
-            by_certainty: None,
-        });
-        graph.literals.push(LiteralFact {
-            file: RepoPath::parse("a.clj").unwrap(),
-            line: 1,
-            col: 1,
-            kind: "keyword",
-            text: ":k".into(),
-        });
-        Snapshot {
-            key: key.into(),
-            repo: repo.into(),
-            rev: Some("abc".into()),
-            git: true,
-            analyzer: "0.1.0".into(),
-            units: Vec::new(),
-            files: vec![(RepoPath::parse("a.clj").unwrap(), "00".into())],
-            graph,
-        }
-    }
-
-    #[test]
-    fn write_then_load_round_trips() {
-        let dir = scratch("roundtrip");
-        let snap = sample("b3:00ff", "/repo");
-        let path = path_for(&dir, &snap.key);
-        write(&path, &snap).unwrap();
-        assert_eq!(path.file_name().unwrap(), "00ff.db");
-        assert_eq!(load(&path).unwrap(), Some(snap));
-        assert_eq!(
-            read_meta(&path).unwrap(),
-            Some(("/repo".to_owned(), Some("abc".to_owned())))
-        );
-        assert_eq!(read_meta(&dir.join("missing.db")).unwrap(), None);
-        assert_eq!(
-            std::fs::read_dir(&dir).unwrap().count(),
-            1,
-            "no temporary file left"
-        );
-        assert_eq!(
-            snap_kinds(&path),
-            [NodeKind::External, NodeKind::Symbol].map(|k| token(&k).unwrap())
-        );
-    }
-
-    #[test]
-    fn analysis_results_are_stored_and_replaced() {
-        let dir = scratch("results");
-        let path = path_for(&dir, "b3:02");
-        assert_eq!(read_result(&path, "m", "p").unwrap(), None);
-        assert!(
-            write_result(&path, "m", "p", "1").is_err(),
-            "no snapshot yet"
-        );
-        write(&path, &sample("b3:02", "/repo")).unwrap();
-        assert_eq!(read_result(&path, "m", "p").unwrap(), None);
-        write_result(&path, "m", "p", "1").unwrap();
-        write_result(&path, "m", "p", "2").unwrap();
-        write_result(&path, "m", "q", "3").unwrap();
-        assert_eq!(read_result(&path, "m", "p").unwrap().as_deref(), Some("2"));
-        assert_eq!(read_result(&path, "m", "q").unwrap().as_deref(), Some("3"));
-        assert!(load(&path).unwrap().is_some(), "still a snapshot");
-    }
+    use aldente_model::NodeKind;
 
     fn snap_kinds(path: &Path) -> Vec<String> {
         let conn = Connection::open(path).unwrap();
@@ -625,9 +425,18 @@ mod tests {
     }
 
     #[test]
-    fn other_schema_versions_and_garbage_are_ignored() {
-        let dir = scratch("schema");
-        let path = path_for(&dir, "b3:01");
+    fn node_kinds_are_their_own_column() {
+        let path = scratch("sqlite-kinds").join("0a.db");
+        write(&path, &sample("b3:0a", "/repo")).unwrap();
+        assert_eq!(
+            snap_kinds(&path),
+            [NodeKind::External, NodeKind::Symbol].map(|k| token(&k).unwrap())
+        );
+    }
+
+    #[test]
+    fn other_schema_versions_are_ignored() {
+        let path = scratch("sqlite-schema").join("01.db");
         write(&path, &sample("b3:01", "/repo")).unwrap();
         Connection::open(&path)
             .unwrap()
@@ -637,30 +446,5 @@ mod tests {
             )
             .unwrap();
         assert_eq!(load(&path).unwrap(), None);
-        std::fs::write(&path, "not sqlite").unwrap();
-        assert_eq!(load(&path).unwrap(), None);
-        assert_eq!(load(&dir.join("missing.db")).unwrap(), None);
-    }
-
-    #[test]
-    fn prune_keeps_the_newest_per_repository() {
-        let dir = scratch("prune");
-        for (i, repo) in ["/a", "/a", "/a", "/b"].iter().enumerate() {
-            let key = format!("b3:0{i}");
-            let path = path_for(&dir, &key);
-            write(&path, &sample(&key, repo)).unwrap();
-            Connection::open(&path)
-                .unwrap()
-                .execute(
-                    "UPDATE meta SET value = ?1 WHERE key = 'created'",
-                    params![(100 + i).to_string()],
-                )
-                .unwrap();
-        }
-        std::fs::write(dir.join("junk.db"), "x").unwrap();
-        let (removed, bytes) = prune(&dir, 2).unwrap();
-        assert!(bytes > 0);
-        assert_eq!(removed, ["snapshots/00.db", "snapshots/junk.db"]);
-        assert!(path_for(&dir, "b3:03").exists());
     }
 }

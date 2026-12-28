@@ -140,24 +140,21 @@ fn out_of(a: &GenArgs) -> PathBuf {
 
 /// Generates the corpus and writes it into a Leña store, printing the time.
 ///
-/// Example: `bench lena-write --store target/bench/lena-store` prints `lena-write: … facts in …s`.
+/// Example: `bench lena-write --store target/bench/lena-store` prints `lena-write: … nodes, … edges in …s`.
 fn lena_write(a: LenaWriteArgs) -> anyhow::Result<()> {
     anyhow::ensure!(!a.store.exists(), "{} already exists", a.store.display());
     let corpus = synthesize(&spec_of(&a.spec))?;
-    let nodes: Vec<_> = corpus.graph.nodes.values().cloned().collect();
-    let rt = tokio::runtime::Runtime::new()?;
+    let contents = aldente_lena::store::Contents {
+        nodes: corpus.graph.nodes.into_values().collect(),
+        edges: corpus.graph.edges,
+        records: Vec::new(),
+    };
     let started = Instant::now();
-    let facts = rt.block_on(async {
-        let db = aldente_lena::store::open(&a.store)?;
-        aldente_lena::store::write(&db, &nodes, &corpus.graph.edges).await
-    })?;
-    let wrote = started.elapsed();
-    drop(rt);
+    aldente_lena::store::write_dir(&a.store, &contents)?;
     println!(
-        "lena-write: {} nodes, {} edges, {facts} facts in {:.1}s (until the store was dropped: {:.1}s)",
-        nodes.len(),
-        corpus.graph.edges.len(),
-        wrote.as_secs_f64(),
+        "lena-write: {} nodes, {} edges in {:.1}s",
+        contents.nodes.len(),
+        contents.edges.len(),
         started.elapsed().as_secs_f64()
     );
     Ok(())
@@ -167,15 +164,8 @@ fn lena_write(a: LenaWriteArgs) -> anyhow::Result<()> {
 ///
 /// Example: `bench lena-load target/bench/lena-store` prints `lena-load: … nodes, … edges in …s`.
 fn lena_load(dir: &std::path::Path) -> anyhow::Result<()> {
-    let rt = tokio::runtime::Runtime::new()?;
     let started = Instant::now();
-    let (nodes, edges) = rt.block_on(async {
-        let db = aldente_lena::store::open(dir)?;
-        let opened = started.elapsed();
-        let r = aldente_lena::store::read(&db).await;
-        println!("lena-load: opened in {:.2}s", opened.as_secs_f64());
-        r
-    })?;
+    let aldente_lena::store::Contents { nodes, edges, .. } = aldente_lena::store::read_dir(dir)?;
     println!(
         "lena-load: {} nodes, {} edges in {:.1}s",
         nodes.len(),

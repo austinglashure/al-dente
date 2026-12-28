@@ -21,7 +21,7 @@ pub trait ResultStore {
     fn put(&self, name: &str, params: &str, json: &str) -> Result<(), String>;
 }
 
-/// A snapshot file's `analysis_result` table.
+/// The results kept with a stored snapshot.
 #[derive(Debug, Clone)]
 pub struct SnapshotStore(pub PathBuf);
 

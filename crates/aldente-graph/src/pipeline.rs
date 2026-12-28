@@ -397,13 +397,10 @@ mod tests {
                 .cached
         );
         let path = snapshot::path_for(&snaps, &first.snapshot.key);
-        rusqlite::Connection::open(&path)
-            .unwrap()
-            .execute(
-                "UPDATE meta SET value = '0' WHERE key = 'schema_version'",
-                [],
-            )
-            .unwrap();
+        let meta = std::fs::read_to_string(path.join("meta.json")).unwrap();
+        let old = meta.replace("\"schema_version\": \"", "\"schema_version\": \"old-");
+        assert_ne!(old, meta);
+        std::fs::write(path.join("meta.json"), old).unwrap();
         let rebuilt =
             analyze_cached(&root, false, &[&counter], &ctx(&snaps, false), &Silent).unwrap();
         assert!(!rebuilt.cached, "an older schema is ignored and rebuilt");

@@ -1,17 +1,17 @@
-//! The clj-mini graph survives a write and load of its snapshot exactly.
+//! Fixture graphs survive a write and load of their snapshot exactly, in the
+//! Leña store and in SQLite (WPL.6).
 
 // Helpers outside #[test] fns are not covered by clippy.toml's test allowance.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use aldente_graph::snapshot::{Snapshot, load, path_for, write};
+use aldente_graph::snapshot::{Backend, Snapshot, load, path_in, write};
 use aldente_testkit::{analyze_fixture, fixture_dir};
 
-#[test]
-fn clj_mini_round_trips_through_sqlite() {
-    let analyzed = analyze_fixture(&fixture_dir("clj-mini"));
-    let snap = Snapshot {
+fn snapshot_of(fixture: &str) -> Snapshot {
+    let analyzed = analyze_fixture(&fixture_dir(fixture));
+    Snapshot {
         key: "b3:0123".into(),
-        repo: "fixtures/clj-mini".into(),
+        repo: format!("fixtures/{fixture}"),
         rev: None,
         git: false,
         analyzer: "test".into(),
@@ -23,19 +23,44 @@ fn clj_mini_round_trips_through_sqlite() {
             .map(|f| (f.path.clone(), f.hash.clone()))
             .collect(),
         graph: analyzed.graph,
-    };
-    let dir = std::env::temp_dir().join(format!("aldente-testkit-snap-{}", std::process::id()));
+    }
+}
+
+/// Every part is compared on its own first, for a readable failure.
+fn assert_round_trips(fixture: &str) {
+    let snap = snapshot_of(fixture);
+    assert!(!snap.graph.edges.is_empty());
+    let dir = std::env::temp_dir().join(format!(
+        "aldente-testkit-snap-{}-{fixture}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let path = path_for(&dir, &snap.key);
-    write(&path, &snap).unwrap();
-    let back = load(&path).unwrap().expect("snapshot loads");
-    assert_eq!(back.graph.nodes, snap.graph.nodes);
-    assert_eq!(back.graph.edges, snap.graph.edges);
-    assert_eq!(back.graph.blindspots, snap.graph.blindspots);
-    assert_eq!(back.graph.diagnostics, snap.graph.diagnostics);
-    assert_eq!(back.graph.literals, snap.graph.literals);
-    assert_eq!(back, snap);
-    assert!(!snap.graph.literals.is_empty());
+    for backend in [Backend::Lena, Backend::Sqlite] {
+        let path = path_in(&dir, &snap.key, backend);
+        write(&path, &snap).unwrap();
+        let back = load(&path).unwrap().expect("snapshot loads");
+        assert_eq!(back.graph.nodes, snap.graph.nodes, "{backend:?}");
+        assert_eq!(back.graph.edges, snap.graph.edges, "{backend:?}");
+        assert_eq!(back.graph.blindspots, snap.graph.blindspots, "{backend:?}");
+        assert_eq!(back.graph.diagnostics, snap.graph.diagnostics);
+        assert_eq!(back.graph.literals, snap.graph.literals, "{backend:?}");
+        assert_eq!(back, snap, "{backend:?}");
+    }
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn clj_mini_round_trips() {
+    assert_round_trips("clj-mini");
+}
+
+#[test]
+fn clj_rules_round_trips() {
+    assert_round_trips("clj-rules");
+}
+
+#[test]
+fn hostile_round_trips() {
+    assert_round_trips("hostile");
 }

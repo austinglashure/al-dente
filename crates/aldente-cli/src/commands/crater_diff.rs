@@ -257,7 +257,7 @@ fn find_base_snapshot(
         .ok()?
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "db"))
+        .filter(|p| snapshot::is_snapshot_name(p))
         .collect();
     paths.sort();
     paths.into_iter().find_map(|path| {

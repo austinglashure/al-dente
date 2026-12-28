@@ -19,17 +19,15 @@ mod tests {
             seed: 4,
         };
         let g = synthesize(&spec).unwrap().graph;
-        let nodes: Vec<_> = g.nodes.values().cloned().collect();
+        let contents = store::Contents {
+            nodes: g.nodes.values().cloned().collect(),
+            edges: g.edges,
+            records: Vec::new(),
+        };
         let dir = std::env::temp_dir().join(format!("aldente-lena-rt-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let rt = tokio::runtime::Runtime::new().unwrap();
-        let (n2, e2) = rt.block_on(async {
-            let db = store::open(&dir).unwrap();
-            store::write(&db, &nodes, &g.edges).await.unwrap();
-            store::read(&db).await.unwrap()
-        });
-        assert_eq!(n2, nodes);
-        assert_eq!(e2, g.edges);
+        store::write_dir(&dir, &contents).unwrap();
+        assert_eq!(store::read_dir(&dir).unwrap(), contents);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
