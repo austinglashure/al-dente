@@ -23,13 +23,18 @@ The plan lives in `docs/plan/`. `PROGRESS.md` says what is done and what is next
 - **Nothing leaves the machine.** No telemetry, no network calls except the git fetch the user asked for and the explicitly opted-in dependency metadata lookups.
 - **License hygiene.** AGPL-3.0-only. Dependencies must pass `cargo deny check`. clj-kondo is EPL-licensed: call it as a separate process, never link or bundle it.
 
-## Branches
+## Git workflow
+- Never commit directly to `main`. Create a branch before making changes.
+- Name branches `feat/…`, `fix/…`, or `chore/…`, with one task per branch.
+- Keep commits small, with messages that explain why.
+- Run the tests before proposing a merge.
+- Don't merge or push to `main` without my approval.
+- Exception: typo and docs-only fixes can go straight to `main`.
 
-- **Straight to `main`:** small fixes, docs, and anything finished in one sitting with all checks passing.
-- **Own branch, one per work package:** anything that spans sessions, changes a default, needs Austin to try it first, or might be thrown away. Branch from `main` and name it after the work package, for example `wpl7-lena-store`.
-- **Merge** when the acceptance criteria are met, all checks pass and Austin has tried anything visible. Use a merge commit (`git merge --no-ff`), so one revert undoes the feature.
-- After merging, ask Austin before deleting the branch.
-- No pull requests. To get CI on every system before merging, ask Austin to approve pushing the branch.
+When merging:
+- Use a merge commit (`git merge --no-ff`), so one revert undoes the feature. No pull requests.
+- Austin tries anything visible before it is merged.
+- Ask Austin before deleting a merged branch, and before pushing any branch to get CI on every system.
 
 ## Conventions
 
