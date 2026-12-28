@@ -36,9 +36,23 @@ Al Dente's model (`03-graph-model.md`) is richer than Leña's UIR. The mapping u
 | Literals (routes, state machines, Phase 6 and 8) | none | `:aldente/literal` entities |
 | Library attribution | external stubs by namespace | `:aldente/library` on external nodes |
 
-Certainty from Leña adapters, until they set U2's attributes themselves: an edge Leña marks resolved is `likely` with reason `lena-resolved`; anything else is `possible` with reason `name-match`. Never `certain` from a Leña adapter without U2.
+Certainty from Leña adapters, until they set U2's attributes themselves: every call is `possible` with reason `name-match`, because the adapters do not say which calls they resolved and which they guessed. Never `certain` from a Leña adapter without U2.
 
 ## Upstream changes to Leña
+
+**Status at Leña 0.3.0 (2026-12-28, D16).** The definitions below are the originals. The current order of PRs and what blocks is in `PROGRESS.md`.
+
+| Item | Status |
+|---|---|
+| U1, U3, U7, U10 | done |
+| U4 | done when the caller gives a `--manifest` |
+| U5 | built, but re-indexing a file drops the callee of calls to it from unchanged files; **blocks incremental indexing** |
+| U2, U6, U8 | not done; not blocking |
+| U9 | not done (S1 and S2 reproduce); deferred. The library reads no configuration |
+| U11 (new) | the Rust adapter looks for `Cargo.toml` above the root; deferred |
+| U12 (new) | `lena index` and the adapters' own walks follow symlinks, no size cap; deferred. A `--manifest` avoids it |
+| C1 | not done; deferred. Confirmed: a project's `:lint-as` changes the output, and `.clj-kondo/.cache` is written into the project |
+| C2–C5 | not done |
 
 Austin brings these to Leña as PRs. Ready-to-file specs for U7–U10 are in `14-lena-upstream-specs.md`. Leña changes land first; Al Dente work that depends on one waits for it to be merged and released.
 

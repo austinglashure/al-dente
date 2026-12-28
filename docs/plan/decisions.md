@@ -117,3 +117,13 @@ Matches Leña's manifest. Add the full license text as `LICENSE`, SPDX headers a
 **Why.** The large corpus was a planning assumption, not a size anyone needs yet, and it was deciding whether Leña could be used at all.
 
 **Effect.** WPL.3's gate is judged at the standard size. The budget numbers in `02-architecture.md` do not change.
+
+## D16. Trusted repositories for now; Leña's security items are deferred
+
+**Decision** (Austin, 2026-12-28). Until the Leña integration is done, Al Dente is used only on trusted, well-verified repositories. Leña's security gaps (U9, U11, U12, C1 in `13-lena-integration.md`) no longer block any work package; they go on a deferred list. The WPL.7 hold is lifted: about 4 GB peak write memory at the test standard counts as a pass. Certainty (U2) and blind spots (U6) from Leña are fidelity gaps under D14, not blockers.
+
+**What does not change.** Al Dente's own safety rules in `CLAUDE.md` stay as built: its walker, no execution, no configuration read from the repository. Al Dente never runs `lena index` (U9) and always gives adapters a file list (U12), so the one deferred gap it is exposed to before the Clojure cutover is the Rust adapter reading `Cargo.toml` above the root (U11).
+
+**Amends** WPL.4's verdict for the Rust adapter, and D14's list of blockers for as long as this holds.
+
+**Ends** before Al Dente is offered for untrusted repositories: at the latest Phase 6 (vetting) or a public release. The deferred items must be fixed by then.

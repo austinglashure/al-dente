@@ -31,7 +31,7 @@ Thirteen phases (Phase L added by D13). Each ends in something Austin can run. W
 - **New languages after the model has been stressed** by eight phases of Clojure. The adapter trait exists from Phase 1 so nothing Clojure-specific leaks into the core.
 - **Execution last.** It is the only feature that can hurt the user, so it lands after the vetting it depends on.
 
-**Phase L** (D13, 2026-12-15) runs after Phase 5's paused WP5.6 and WP5.7 and before Phase 6. Under D14, Phase 9's incremental work became an equivalence check and Phase 10 uses Leña's Tree-sitter adapter as it is; fidelity gaps go on the Leña enhancement list.
+**Phase L** (D13, 2026-12-15; re-planned for Leña 0.3.0 by D16, 2026-12-28) runs after Phase 5's paused WP5.6 and WP5.7 and before Phase 6. Under D14, Phase 9's incremental work became an equivalence check and Phase 10 uses Leña's Tree-sitter adapter as it is; fidelity gaps go on the Leña enhancement list.
 
 **Later languages.** Java and C# come after Phase 10 (decision D12). They have no phase yet.
 

@@ -4,7 +4,9 @@ Goal (ML): Leña generates and stores the graph for every language; Al Dente's a
 
 Read first: `13-lena-integration.md`, decision D13. Commit messages start with the WP ID, for example `WPL.5: Leña bridge crate`.
 
-Upstream items (U1–U9, C1–C5) are Leña PRs Austin brings; they are tracked in `PROGRESS.md`, not built here. A WP that lists an upstream item under **Needs** does not start until that item is merged and released (or available through a path dependency Austin approves).
+Re-planned 2026-12-28 for Leña 0.3.0 (D16).
+
+Upstream items (U1–U12, C1–C5) are Leña PRs Austin brings; they are tracked in `PROGRESS.md`, not built here. A WP that lists an upstream item under **Needs** does not start until that item is merged and released (or available through a path dependency Austin approves).
 
 ## Gate: feasibility
 
@@ -35,8 +37,12 @@ Upstream items (U1–U9, C1–C5) are Leña PRs Austin brings; they are tracked 
 
 ## Multi-language cutover
 
+### WPL.4b Upgrade to Leña 0.3.0
+**Build:** `lena-core` and `lena-protocol` 0.3.0, `mesodb-core` 0.4.1; the probe keeps its store files inside its own directory; `bench lena-write` and `lena-load` rerun.
+**Accept:** all tests and `cargo deny check` pass; WPL.3's table has the new numbers.
+
 ### WPL.5 Bridge crate
-**Needs:** U7, U8, U9.
+**Needs:** WPL.4b.
 **Build:** `aldente-lena`: opens a Leña store with a configuration Al Dente builds, reads all facts through Leña's bulk or parameterized API, maps them to `aldente-model` per the mapping table, groups call sites into edges.
 **Accept**
 - Golden tests on recorded Leña stores for a Go, a Rust and a TypeScript fixture.
@@ -44,19 +50,19 @@ Upstream items (U1–U9, C1–C5) are Leña PRs Austin brings; they are tracked 
 - Unmapped facts become diagnostics, not silent drops.
 
 ### WPL.6 Clojure facts into the Leña store
-**Needs:** U8.
+**Needs:** WPL.5. The `:aldente/*` attributes are declared in MesoDB directly until U8.
 **Build:** `aldente-clj`'s `FactBatch` written into the Leña store with UIR attributes and the `:aldente/*` extension; read back through WPL.5.
 **Accept:** round trip on clj-mini, clj-rules and hostile: the graph read back from Leña equals the graph built directly, node for node and edge for edge (certainty, reason, sites, blind spots included).
 
 ### WPL.7 Store cutover
-**Needs:** WPL.5, WPL.6, U1, and the Leña store meeting the budgets in `02-architecture.md` at the test standard (D15). Held (Austin, 2026-12-15); peak memory while writing is the one budget still missed.
+**Needs:** WPL.5, WPL.6. Hold lifted by D16 (about 4 GB peak write memory accepted).
 **Build:** the Leña store replaces the SQLite snapshot and cache in `aldente-graph` (`snapshot.rs`, `cache.rs`); the in-memory adjacency is built from it. The SQLite path stays behind a flag until WPL.10.
 **Accept**
 - Every existing golden file, CLI JSON schema test and Playwright test passes unchanged.
 - Cache-key behavior unchanged: an unchanged tree reuses the store instantly.
 
 ### WPL.8 Indexing through Leña
-**Needs:** WPL.7, U2–U6, WPL.4.
+**Needs:** WPL.7. Full indexing needs nothing from Leña; re-indexing only changed files needs the U5 fix. Until U2 every Leña edge is `possible`; until U6 blind spots come from adapter diagnostics and per-language notes.
 **Build:** `aldente analyze` runs the allowed Leña adapters (hardened subprocess per `13-lena-integration.md`) next to `aldente-clj`, ingests through `lena-core`, and on a changed tree re-indexes only changed and deleted files through Leña's replace-by-file indexing. `aldente doctor` reports which Leña adapter binaries it found and their versions.
 **Accept**
 - Edit, delete and add a file in a fixture: the store afterwards equals a fresh full index.
@@ -77,7 +83,7 @@ Stop and show Austin: his own repository and one multi-language repository, thro
 ## Clojure cutover
 
 ### WPL.12 Parity harness
-**Needs:** C1–C4 at least.
+**Needs:** C2–C4 at least (C1 deferred, D16).
 **Build:** a command (`cargo run -p bench -- clj-parity`) that indexes a repository with both Clojure adapters and reports the difference: missing edges, certainty raised, blind spots lost, nodes typed differently.
 **Accept:** runs on clj-mini, clj-rules, hostile, ring, reitit and re-frame; report is deterministic.
 

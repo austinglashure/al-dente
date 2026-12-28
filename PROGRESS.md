@@ -2,7 +2,7 @@
 
 Update at the end of every session: tick finished work packages, add a dated note. Notes are for the next session: what was decided, what surprised you, what is half done.
 
-**Current:** Phase L (Leña integration, D13). WPL.1–WPL.4 are done; WPL.5 and WPL.6 wait on upstream Leña changes (U7, U8, U9; specs in `docs/plan/14-lena-upstream-specs.md`). Scale is judged at the test standard since D15 (2026-12-23); the torture test is Phase 9's. Meanwhile Phase 5 is active again (Austin, 2026-12-23): WP5.7, more UI changes from dogfooding. WP5.6 closes when the changes Austin marks blocking are done; its 30-minute session is done. Phase 0 to Phase 4 done; WP5.1–WP5.5 done. CI is green on Linux and macOS; Windows is paused and non-blocking (see the 2026-11-20 notes).
+**Current:** Phase L (Leña integration, D13), re-planned for Leña 0.3.0 on 2026-12-28 (D16): WPL.5 to WPL.7 no longer wait on Leña; WPL.8's incremental half waits on the re-index fix (U5). Security items are deferred while Al Dente is used on trusted repositories only (D16). Scale is judged at the test standard (D15). Phase 5 stays open alongside: WP5.7, UI changes from dogfooding; WP5.6 closes when the changes Austin marks blocking are done. Phase 0 to Phase 4 done; WP5.1–WP5.5 done. CI is green on Linux and macOS; Windows is paused and non-blocking (see the 2026-11-20 notes).
 
 ## Phase 0. Foundations
 - [x] WP0.1 Workspace, license, CI
@@ -74,33 +74,46 @@ Update at the end of every session: tick finished work packages, add a dated not
 - [x] WPL.2 Dependency check
 - [x] WPL.3 Scale check (at the test standard, D15: only write memory misses, 5.5 GB against 4 GB)
 - [x] WPL.4 Adapter safety audit
-- [ ] WPL.5 Bridge crate (needs U7, U8, U9)
-- [ ] WPL.6 Clojure facts into the Leña store (needs U8)
-- [ ] WPL.7 Store cutover (needs U1)
-- [ ] WPL.8 Indexing through Leña (needs U2–U6)
+- [ ] WPL.4b Upgrade to Leña 0.3.0 and MesoDB 0.4.1
+- [ ] WPL.5 Bridge crate
+- [ ] WPL.6 Clojure facts into the Leña store
+- [ ] WPL.7 Store cutover (hold lifted, D16)
+- [ ] WPL.8 Indexing through Leña (full indexing needs nothing; incremental needs the U5 fix)
 - [ ] WPL.9 Languages in the explorer
 - [ ] WPL.10 Remove the SQLite path (Austin approves)
 - [ ] WPL.11 Milestone ML
-- [ ] WPL.12 Parity harness (needs C1–C4)
+- [ ] WPL.12 Parity harness (needs C2–C4)
 - [ ] WPL.13 Switch the Clojure default
 - [ ] WPL.14 Retire `aldente-clj` (Austin approves)
 
-Upstream Leña PRs (Austin; definitions in `docs/plan/13-lena-integration.md`):
-- [ ] U1 Stable, specified IDs
-- [ ] U2 Certainty and reason on every edge
-- [ ] U3 Call-site identity includes location
-- [ ] U4 Repo-relative forward-slash paths, no symlinks out of the root
-- [ ] U5 Replace-by-file indexing (retraction)
-- [ ] U6 Blind spots as facts
-- [ ] U7 Library API without string-built queries
-- [ ] U8 Extension attribute namespace
-- [ ] U9 Caller-supplied configuration; nothing read from or written to the project root (includes S1 and S2, code execution in `lena index`, WPL.4)
-- [ ] U10 Caller-supplied file list (closes WPL.4's symlink, loop and huge-file findings)
-- [ ] C1 clj-kondo locked down
+Upstream Leña PRs (Austin), in the order to do them. Status is Leña 0.3.0's; definitions in `docs/plan/13-lena-integration.md`.
+
+Blocking:
+- [ ] U5 fix: keep calls when the called function's file is re-indexed (blocks WPL.8's incremental half)
+
+Feature gaps, not blocking:
+- [ ] U8 Declared extension attributes (until then we declare them in MesoDB directly)
+- [ ] U2 Certainty and reason on every edge (until then every Leña edge is `possible`)
+- [ ] U6 Blind spots as facts (until then: diagnostics from stderr, and per-language notes)
+
+Security, deferred while repositories are trusted (D16):
+- [ ] U9 `lena index` runs programs the indexed project chooses (S1, S2)
+- [ ] U11 Rust adapter reads `Cargo.toml` above the project root
+- [ ] U12 `lena index` and the adapters' own walks follow symlinks; no file size limit
+- [ ] C1 Clojure adapter loads the project's clj-kondo config and writes a cache into the project
+
+Clojure parity (needed for WPL.12 onward):
 - [ ] C2 Var kinds
 - [ ] C3 ClojureScript and `.cljc`
 - [ ] C4 Usages outside vars
 - [ ] C5 Remaining `aldente-clj` resolution
+
+Done in Leña 0.3.0:
+- [x] U1 Stable, specified IDs
+- [x] U3 Call-site identity includes location
+- [x] U4 Repo-relative forward-slash paths (with `--manifest`)
+- [x] U7 Parameterized queries and Arrow reads; `open` returns errors
+- [x] U10 Caller-supplied file list (`--manifest`)
 
 Leña enhancements (D14; Austin; not blocking; definitions in `13-lena-integration.md`):
 - [ ] E1 TypeScript and JavaScript resolution
@@ -174,6 +187,7 @@ Leña enhancements (D14; Austin; not blocking; definitions in `13-lena-integrati
 
 (Newest first. `YYYY-MM-DD WPx.y: note`.)
 
+- 2026-12-28 WPL: **Leña 0.3.0 re-analyzed** (`~/lena` at b7498c5; checked by running it in scratch copies). U1, U3, U4, U7 and U10 are done. U5 exists but has a bug: editing, moving or deleting a file drops the `:call/callee` of calls in unchanged files, so callers vanish without a word. S1 and S2 (code execution in `lena index`) still reproduce, and the Clojure adapter still obeys the project's `.clj-kondo/config.edn`. Store at the test standard on MesoDB 0.4.1: peak write memory 3.9 and 4.3 GB over two runs (was 5.5), write 43 to 56 s (was 12), load 3.2 s (was 3.4). Austin accepted the re-plan and deferred the security items (**D16**).
 - 2026-12-23 WP5.6/WP5.7 (Austin): **the 30-minute M5 session on his own repository is done.** He dogfoods as he goes: asks for a change, then checks it on that repository. The WP5.7 checklist is the friction list. More changes are coming, so both stay open; ask him which of them block M5.
 - 2026-12-23 **D15** (Austin): the test standard is now a real repository's size (29,702 nodes, 210,442 edges), and the 2,000,000-edge corpus is Phase 9's torture test. `bench gen` and `bench lena-write` default to the standard and take `--torture`; files are `target/bench/standard.db` and `torture.db` (the old `synthetic.db` is unused). `ui/e2e/large.spec.ts` and its CI step run the standard; `ALDENTE_E2E_TORTURE=1` runs the old sizes. Measured at the standard: Leña writes in 10.6 s and loads in 3.5 to 3.8 s; **only peak write memory misses** (5.5 GB against 4 GB), so WPL.7 stays held on that and its upstream items. **Chosen:** the largest synthetic namespace has 1,000 symbols (the real repository's largest is not known).
 - 2026-12-23 Seen when Austin analyzed that repository, not fixed yet: (a) clj-kondo records we could not read were skipped (15 protocol-impls: null where a string is expected; 1 var-definition: a sequence where a string is expected); (b) `manifest-error` "expected `{` after namespaced map prefix" on a `bb.edn` and a `deps.edn`, possibly our EDN reader (unconfirmed); (c) many services without their own manifest fall into the root unit, so the service overview shows them as one box (matters for M5).
