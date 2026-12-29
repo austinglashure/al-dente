@@ -39,3 +39,34 @@ test('what is selected elsewhere is shown in the tree', async ({ page }) => {
   await page.goBack();
   await expect(listed(page, 'typescript:web.till')).toBeVisible();
 });
+
+test('rows in the list react like buttons', async ({ page }) => {
+  await page.goto(server.url);
+  const outline = (e: Element) => getComputedStyle(e).borderTopColor;
+  const none = 'rgba(0, 0, 0, 0)';
+  const web = folder(page, 'web');
+  const till = listed(page, 'typescript:web.till');
+  await expect(web).toBeVisible();
+  await expect(page.locator('.flash')).toHaveCount(0);
+  expect(await web.evaluate(outline)).toBe(none);
+  await web.hover();
+  expect(await web.evaluate(outline)).not.toBe(none);
+
+  const flashing = (row: typeof web) => row.locator('.flash').evaluateAll((all) => all.some((e) => e.getAnimations().length > 0));
+  await web.click();
+  await expect.poll(() => flashing(web)).toBe(true);
+  await expect.poll(() => flashing(web)).toBe(false);
+  await web.click();
+  await expect.poll(() => flashing(web)).toBe(true);
+  await web.click();
+
+  await till.hover();
+  expect(await till.evaluate(outline)).not.toBe(none);
+  await till.click();
+  await expect.poll(() => flashing(till)).toBe(true);
+  // Selected by the browser's buttons, not by a click.
+  await listed(page, 'typescript:web.price').click();
+  await expect.poll(() => flashing(till)).toBe(false);
+  await page.goBack();
+  await expect.poll(() => flashing(till)).toBe(true);
+});

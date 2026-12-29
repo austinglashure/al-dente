@@ -162,4 +162,4 @@ The other CLI commands were left on Al Dente's own analyzer; D18 removed them.
 
 **Decision** (Austin, 2026-12-29). In the GUI, a button has no visible outline until the mouse is over it, or it reacts to what it does being triggered some other way (as Undo does when the browser's back button is used).
 
-**What follows.** Every button that does something uses the `.button` class (`ui/src/styles.css`); one that can be triggered elsewhere also shows `.flash`. Names in lists (modules, functions, callers) stay plain links. A disabled button is grey and does not react to the mouse.
+**What follows.** Every button that does something uses the `.button` class (`ui/src/styles.css`); one that can be triggered elsewhere also shows `.flash`. So do the rows of the list on the left (folders, modules, functions, search results; Austin, same day): a folder flashes when it opens or closes, a module or function when it becomes the selected one. Callers and callees on the right stay plain links. A disabled button is grey and does not react to the mouse.

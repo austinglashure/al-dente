@@ -97,7 +97,7 @@ test('a reload keeps the view and its undo', async ({ page }) => {
 test('the button reacts however the step was made, every time', async ({ page }) => {
   await walk(page);
   const flash = (button: 'Undo' | 'Redo') => page.getByRole('button', { name: button }).locator('.flash');
-  await expect(page.locator('.flash')).toHaveCount(0);
+  await expect(page.locator('nav .flash')).toHaveCount(0);
   const running = (button: 'Undo' | 'Redo') => flash(button).evaluate((e) => e.getAnimations().length > 0);
 
   await page.goBack();
