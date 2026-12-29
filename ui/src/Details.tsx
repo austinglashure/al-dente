@@ -17,7 +17,7 @@ function Links({ title, of, onSelect }: { title: string; of: Neighbor[]; onSelec
       <ul>
         {of.map((n) => (
           <li key={n.id}>
-            <button type="button" data-node-id={n.id} title={n.id} onClick={() => onSelect(n.id)}>
+            <button type="button" className="button" data-node-id={n.id} title={n.id} onClick={() => onSelect(n.id)}>
               {n.name}
             </button>
           </li>

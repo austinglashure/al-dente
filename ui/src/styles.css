@@ -16,14 +16,14 @@ h3 { font-size: 0.9rem; margin: 14px 0 4px; }
 ul { list-style: none; margin: 0; padding: 0; }
 button { background: none; border: none; padding: 2px 0; cursor: pointer; text-align: left; color: #08519c; font: inherit; overflow-wrap: anywhere; }
 button:disabled { color: #999; cursor: default; }
-/* Every button that does something, rows in the left list included: no outline
+/* Every button that does something, rows in lists included: no outline
    until the mouse is over it or it reacts (D19). */
 .button { position: relative; padding: 3px 10px; border: 1px solid transparent; border-radius: 5px; }
 .button:hover:enabled { background: #eef4fa; border-color: #08519c; }
 .button:active:enabled { transform: translateY(1px); background: #d6e6f4; }
 /* Text lines up with what is above it; the outline sticks out. */
-.left .button { margin-left: -6px; padding: 1px 5px; }
 .right .button { margin-left: -11px; }
+.left li .button, .right li .button { margin-left: -6px; padding: 1px 5px; }
 .steps { margin-right: 6px; }
 /* Put in a button when it reacts: an outline and a fill that fade out. */
 .flash { position: absolute; inset: -1px; border: 1px solid transparent; border-radius: inherit; animation: flash 450ms ease-out; pointer-events: none; }

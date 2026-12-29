@@ -70,3 +70,15 @@ test('rows in the list react like buttons', async ({ page }) => {
   await page.goBack();
   await expect.poll(() => flashing(till)).toBe(true);
 });
+
+test('callers and callees react like buttons', async ({ page }) => {
+  await page.goto(server.url);
+  await page.getByRole('searchbox').fill('checkout');
+  await listed(page, 'python:py.shop.cart/checkout').click();
+  const callee = page.getByTestId('callees').getByRole('button', { name: 'Cart.add' });
+  const outline = (e: Element) => getComputedStyle(e).borderTopColor;
+  await expect(callee).toBeVisible();
+  expect(await callee.evaluate(outline)).toBe('rgba(0, 0, 0, 0)');
+  await callee.hover();
+  expect(await callee.evaluate(outline)).not.toBe('rgba(0, 0, 0, 0)');
+});
