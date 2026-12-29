@@ -47,7 +47,11 @@ export function GraphView({ graph, version, selected, onSelect, onOpen }: Props)
       now.current.onOpen(e.node);
     });
     sigma.current = s;
+    // Sigma only watches the window. Drawing at once avoids a flicker.
+    const resize = new ResizeObserver(() => s.refresh({ partialGraph: {} }));
+    resize.observe(container.current);
     return () => {
+      resize.disconnect();
       s.kill();
       sigma.current = null;
     };

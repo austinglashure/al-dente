@@ -1,12 +1,13 @@
 // The GUI: a map of modules, a module's functions, search, and details of
 // what is selected. It shows what Leña's graph holds and nothing more (D17).
 
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Api, initToken } from './api';
 import { Details, type Selected } from './Details';
 import { GraphView } from './GraphView';
 import { layout } from './layout';
 import { fill, isModule, moduleOf, newGraph, positions, type Positions } from './model';
+import { Border, usePanels } from './panels';
 import type { GNode, Payload } from './types';
 import { openIn, selectIn, useViewHistory, type View } from './viewHistory';
 
@@ -99,10 +100,11 @@ export function App() {
       .catch(fail);
   };
 
+  const { widths, setWidth } = usePanels();
   const listed = found ?? [...shown.nodes].sort((a, b) => a.name.localeCompare(b.name));
   const what = module === null ? 'modules' : 'functions';
   return (
-    <div className="app">
+    <div className="app" style={{ '--left': `${widths.left}px`, '--right': `${widths.right}px` } as CSSProperties}>
       <aside className="left">
         <input type="search" placeholder="Search functions and modules" aria-label="Search" value={query} onChange={(e) => search(e.target.value)} />
         <h3>{found ? `Found (${found.length})` : `${what} (${listed.length})`}</h3>
@@ -117,6 +119,8 @@ export function App() {
         </ul>
       </aside>
       <main>
+        <Border side="left" label="Resize the list" onResize={(w) => setWidth('left', w)} />
+        <Border side="right" label="Resize the details" onResize={(w) => setWidth('right', w)} />
         <nav>
           <span className="steps">
             <button type="button" disabled={!canUndo} title="Undo (Ctrl+Z, or the browser's back)" onClick={undo}>

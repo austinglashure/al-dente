@@ -1,9 +1,14 @@
 :root { font-family: system-ui, sans-serif; font-size: 14px; color: #222; }
 body { margin: 0; }
-.app { display: grid; grid-template-columns: 260px 1fr 380px; height: 100vh; }
+.app { display: grid; grid-template-columns: minmax(0, var(--left)) minmax(200px, 1fr) minmax(0, var(--right)); height: 100vh; }
 .left, .right { overflow: auto; padding: 10px 12px; }
-main { display: flex; flex-direction: column; min-width: 0; border: solid #ddd; border-width: 0 1px; }
+main { position: relative; display: flex; flex-direction: column; min-width: 0; border: solid #ddd; border-width: 0 1px; }
 nav { padding: 8px 12px; border-bottom: 1px solid #ddd; }
+/* Wider than the line it sits on, so it is easy to grab. */
+.border { position: absolute; z-index: 1; top: 0; bottom: 0; width: 9px; cursor: col-resize; touch-action: none; }
+.left-border { left: -5px; }
+.right-border { right: -5px; }
+.border:hover, .border:active { background: #08519c40; }
 .canvas { flex: 1; min-height: 0; }
 input { width: 100%; box-sizing: border-box; padding: 6px; font: inherit; }
 h2 { font-size: 1.1rem; margin: 0 0 4px; overflow-wrap: anywhere; }
@@ -24,4 +29,5 @@ pre { background: #f6f6f6; padding: 8px; overflow: auto; font-size: 0.8rem; }
   .app { grid-template-columns: 1fr; grid-template-rows: auto 50vh auto; height: auto; }
   .left { max-height: 30vh; }
   main { border-width: 1px 0; }
+  .border { display: none; }
 }
