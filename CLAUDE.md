@@ -42,6 +42,7 @@ When merging:
 - Tests sit next to the code. Analyzer behavior is pinned with golden files under `fixtures/` (`cargo insta` snapshots). A resolution rule without a fixture is not done.
 - New detection rules go in data files under `rules/`, not in code.
 - UI: TypeScript strict, React, Vite, Sigma.js with graphology. The built UI is embedded in the binary.
+- UI buttons use the `.button` class: no outline until hovered or reacting (D19).
 - Decisions in `docs/plan/decisions.md` are settled. If one looks wrong, stop and write the case in `PROGRESS.md` for Austin; do not work around it.
 - When the plan is silent, choose the simplest thing that keeps the rules above, and record the choice in `PROGRESS.md`.
 
