@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { startServer, type Server } from './server';
+import { openFolders, startServer, type Server } from './server';
 
 let server: Server;
 test.beforeAll(async () => {
@@ -14,6 +14,7 @@ test('modules of every language, then a function with its calls and source', asy
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await page.goto(server.url);
+  await openFolders(page);
   for (const id of ['clojure:shop.core', 'python:py.shop.cart', 'go:main', 'rust:till::tax', 'java:java.shop.Shop', 'typescript:web.till']) {
     await expect(listed(page, id)).toBeVisible();
   }
@@ -45,6 +46,7 @@ test('search finds a function anywhere and opens its module', async ({ page }) =
 test('it fits a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto(server.url);
+  await openFolders(page);
   await expect(listed(page, 'go:main')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

@@ -1,0 +1,41 @@
+import { expect, test, type Page } from '@playwright/test';
+import { startServer, type Server } from './server';
+
+let server: Server;
+test.beforeAll(async () => {
+  server = await startServer('poly-mini');
+});
+test.afterAll(() => server.close());
+
+const listed = (page: Page, id: string) => page.locator(`[data-testid="list"] [data-node-id="${id}"]`);
+const folder = (page: Page, name: string) => page.getByTestId('list').getByRole('button', { name, exact: true });
+
+test('modules are in a folder tree that opens and closes', async ({ page }) => {
+  await page.goto(server.url);
+  await expect(folder(page, 'web')).toHaveAttribute('aria-expanded', 'false');
+  await expect(listed(page, 'typescript:web.till')).toHaveCount(0);
+  await folder(page, 'web').click();
+  await expect(listed(page, 'typescript:web.till')).toHaveText('till.ts');
+  await folder(page, 'web').click();
+  await expect(listed(page, 'typescript:web.till')).toHaveCount(0);
+  // `py` holds only `shop`, so the two are one row.
+  await folder(page, 'py/shop').click();
+  await expect(listed(page, 'python:py.shop.cart')).toHaveText('cart.py');
+});
+
+test('what is selected elsewhere is shown in the tree', async ({ page }) => {
+  await page.goto(server.url);
+  await page.getByRole('searchbox').fill('rate');
+  await listed(page, 'rust:till::tax/rate').click();
+  await expect(page.getByTestId('open-module')).toBeVisible();
+  await page.getByRole('searchbox').fill('');
+  await page.getByRole('button', { name: 'All modules' }).click();
+  await expect(listed(page, 'rust:till::tax')).toBeVisible();
+  await expect(listed(page, 'typescript:web.till')).toHaveCount(0);
+
+  await folder(page, 'web').click();
+  await listed(page, 'typescript:web.till').dblclick();
+  await expect(page.getByTestId('open-module')).toBeVisible();
+  await page.goBack();
+  await expect(listed(page, 'typescript:web.till')).toBeVisible();
+});

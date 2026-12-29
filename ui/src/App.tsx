@@ -7,7 +7,9 @@ import { Details, type Selected } from './Details';
 import { GraphView } from './GraphView';
 import { layout } from './layout';
 import { fill, isModule, moduleOf, newGraph, positions, type Positions } from './model';
+import { FolderRows, NodeRow } from './NodeList';
 import { Border, usePanels } from './panels';
+import { foldersOf, tree } from './tree';
 import type { GNode, Payload } from './types';
 import { openIn, selectIn, useViewHistory, type View } from './viewHistory';
 
@@ -22,6 +24,8 @@ export function App() {
   const [selected, setSelected] = useState<Selected | null>(null);
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<GNode[] | null>(null);
+  /** The open folders in the list of modules, by path. */
+  const [folders, setFolders] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const fail = useCallback((e: unknown) => setError(e instanceof Error ? e.message : String(e)), []);
   // Answers can arrive out of order; only the latest request of a kind counts.
@@ -68,7 +72,10 @@ export function App() {
         const d = await api.node(id);
         // A definition without readable source is still worth showing.
         const source = isModule(d.node) ? null : await api.source(id).catch(() => null);
-        if (turn === latest.current.details) setSelected({ ...d, source });
+        if (turn !== latest.current.details) return;
+        setSelected({ ...d, source });
+        const above = foldersOf(d.node.loc?.file ?? '');
+        setFolders((open) => new Set([...open, ...above]));
       } catch (e) {
         if (turn === latest.current.details) fail(e);
       }
@@ -101,21 +108,23 @@ export function App() {
   };
 
   const { widths, setWidth } = usePanels();
-  const listed = found ?? [...shown.nodes].sort((a, b) => a.name.localeCompare(b.name));
+  const toggle = (path: string) =>
+    setFolders((open) => {
+      const next = new Set(open);
+      if (!next.delete(path)) next.add(path);
+      return next;
+    });
+  const root = useMemo(() => (module === null ? tree(shown.nodes) : null), [module, shown]);
+  const names = found ?? [...shown.nodes].sort((a, b) => a.name.localeCompare(b.name));
+  const pick = { selected: selected?.node.id ?? null, onSelect: select, onOpen: (n: GNode) => isModule(n) && open(n.id) };
   const what = module === null ? 'modules' : 'functions';
   return (
     <div className="app" style={{ '--left': `${widths.left}px`, '--right': `${widths.right}px` } as CSSProperties}>
       <aside className="left">
         <input type="search" placeholder="Search functions and modules" aria-label="Search" value={query} onChange={(e) => search(e.target.value)} />
-        <h3>{found ? `Found (${found.length})` : `${what} (${listed.length})`}</h3>
+        <h3>{found ? `Found (${found.length})` : `${what} (${names.length})`}</h3>
         <ul data-testid="list">
-          {listed.map((n) => (
-            <li key={n.id} className={n.id === selected?.node.id ? 'selected' : ''}>
-              <button type="button" data-node-id={n.id} title={n.id} onClick={() => select(n.id)} onDoubleClick={() => isModule(n) && open(n.id)}>
-                {n.name}
-              </button>
-            </li>
-          ))}
+          {root && !found ? <FolderRows folder={root} open={folders} onToggle={toggle} {...pick} /> : names.map((n) => <NodeRow key={n.id} node={n} label={n.name} {...pick} />)}
         </ul>
       </aside>
       <main>

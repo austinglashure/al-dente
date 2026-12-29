@@ -25,6 +25,11 @@ button:disabled { color: #999; cursor: default; }
 /* Put in a button when it reacts: an outline and a fill that fade out. */
 .flash { position: absolute; inset: -1px; border: 1px solid transparent; border-radius: inherit; animation: flash 450ms ease-out; pointer-events: none; }
 @keyframes flash { from { background: #2171b599; border-color: #08519c; } }
+li ul { padding-left: 14px; }
+/* The arrow's empty text after the slash keeps it out of the button's name. */
+.folder { color: inherit; }
+.folder::before { content: '▸' / ''; display: inline-block; width: 14px; color: #777; }
+.folder[aria-expanded='true']::before { content: '▾' / ''; }
 .selected button { font-weight: bold; }
 .muted { color: #666; }
 .mono { font-family: ui-monospace, monospace; font-size: 0.85rem; overflow-wrap: anywhere; }

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { startServer, type Server } from './server';
+import { openFolders, startServer, type Server } from './server';
 
 let server: Server;
 test.beforeAll(async () => {
@@ -15,6 +15,7 @@ const redo = (page: Page) => page.getByRole('button', { name: 'Redo' });
 /** Map → module selected → its functions → `checkout` → `Cart.add`. */
 async function walk(page: Page) {
   await page.goto(server.url);
+  await openFolders(page);
   await listed(page, 'python:py.shop.cart').click();
   await expect(heading(page)).toHaveText('py.shop.cart');
   await page.getByRole('button', { name: 'Show its functions' }).click();
