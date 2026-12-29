@@ -77,6 +77,10 @@ const ROWS: usize = 200;
 /// Facts per transaction: MesoDB appends its log once per transaction.
 const BATCH: usize = 100_000;
 
+/// Text bytes per transaction: MesoDB refuses a log entry over 64 MiB, and
+/// packed details reach that long before [`BATCH`] facts.
+const BATCH_BYTES: usize = 16 * 1024 * 1024;
+
 /// How long to wait for another process that has the store open. MesoDB lets
 /// one process in at a time, even to read; a load takes a few seconds.
 const LOCK_WAIT: Duration = Duration::from_secs(30);
@@ -187,6 +191,8 @@ async fn open(dir: &Path) -> Result<MesoDb, StoreError> {
 struct Writer<'a> {
     db: &'a MesoDb,
     facts: Vec<Fact>,
+    /// Text bytes in `facts`.
+    bytes: usize,
 }
 
 impl Writer<'_> {
@@ -202,12 +208,16 @@ impl Writer<'_> {
     }
 
     fn text(&mut self, e: u64, ident: &str, v: impl Into<String>) {
-        self.push(e, ident, Value::String(v.into()));
+        let v = v.into();
+        self.bytes += v.len();
+        self.push(e, ident, Value::String(v));
     }
 
-    /// Transacts what is collected once there are at least `min` facts.
+    /// Transacts what is collected once there are at least `min` facts, or
+    /// [`BATCH_BYTES`] of text.
     async fn flush(&mut self, min: usize) -> Result<(), StoreError> {
-        if self.facts.len() >= min.max(1) {
+        if self.facts.len() >= min.max(1) || self.bytes >= BATCH_BYTES {
+            self.bytes = 0;
             self.db.transact(std::mem::take(&mut self.facts)).await?;
         }
         Ok(())
@@ -221,6 +231,7 @@ async fn write(db: &MesoDb, c: &Contents) -> Result<(), StoreError> {
     let mut w = Writer {
         db,
         facts: Vec::with_capacity(BATCH),
+        bytes: 0,
     };
     let mut ids: HashMap<&NodeId, u64> = HashMap::with_capacity(c.nodes.len());
     let mut e = 0;
@@ -421,6 +432,24 @@ mod tests {
         let dir = scratch("round-trip");
         write_dir(&dir, &sample()).unwrap();
         assert_eq!(read_dir(&dir).unwrap(), sample());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_graph_bigger_than_one_log_frame_is_saved() {
+        // MesoDB refuses a transaction over 64 MiB.
+        let dir = scratch("big");
+        let contents = Contents {
+            records: (0..70)
+                .map(|i| Record {
+                    kind: "file".into(),
+                    json: format!("\"{i}{}\"", "x".repeat(1024 * 1024)),
+                })
+                .collect(),
+            ..Contents::default()
+        };
+        write_dir(&dir, &contents).unwrap();
+        assert!(read_dir(&dir).unwrap() == contents);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
