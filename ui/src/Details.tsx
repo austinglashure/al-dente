@@ -1,7 +1,7 @@
 // What is known about the selected module or function. Every repository
 // string is rendered as React text.
 
-import { isModule } from './model';
+import { isModule, moduleOf } from './model';
 import { Source } from './Source';
 import type { Neighbor, ShowResult } from './types';
 
@@ -9,18 +9,23 @@ export interface Selected extends ShowResult {
   source: { text: string; first: number } | null;
 }
 
-function Links({ title, of, onSelect }: { title: string; of: Neighbor[]; onSelect: (id: string) => void }) {
+/** Callers or callees of a node in `module`: those in the same module first,
+ *  then the others, each with the name of its module. */
+function Links({ title, of, module, onSelect }: { title: string; of: Neighbor[]; module: string; onSelect: (id: string) => void }) {
+  const elsewhere = (n: Neighbor) => moduleOf(n.id) !== n.id && moduleOf(n.id) !== module;
+  const rows = [...of.filter((n) => !elsewhere(n)), ...of.filter(elsewhere)];
   return (
     <section data-testid={title.toLowerCase()}>
       <h3>
         {title} ({of.length})
       </h3>
       <ul>
-        {of.map((n) => (
+        {rows.map((n) => (
           <li key={n.id}>
             <button type="button" className="button" data-node-id={n.id} title={n.id} onClick={() => onSelect(n.id)}>
               {n.name}
             </button>
+            {elsewhere(n) && <span className="elsewhere">{moduleOf(n.id).slice(n.id.indexOf(':') + 1)}</span>}
           </li>
         ))}
       </ul>
@@ -53,8 +58,8 @@ export function Details({ d, onSelect, onOpen }: { d: Selected; onSelect: (id: s
       {node.signature && <pre>{node.signature}</pre>}
       {node.doc && <p className="doc">{node.doc}</p>}
       {source && <Source key={node.id} text={source.text} first={source.first} lang={node.lang} />}
-      <Links title="Callers" of={d.callers} onSelect={onSelect} />
-      <Links title="Callees" of={d.callees} onSelect={onSelect} />
+      <Links title="Callers" of={d.callers} module={moduleOf(node.id)} onSelect={onSelect} />
+      <Links title="Callees" of={d.callees} module={moduleOf(node.id)} onSelect={onSelect} />
     </div>
   );
 }

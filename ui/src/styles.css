@@ -34,6 +34,8 @@ li ul { padding-left: 14px; }
 .folder::before { content: '▸' / ''; display: inline-block; width: 14px; color: #777; }
 .folder[aria-expanded='true']::before { content: '▾' / ''; }
 .selected button { font-weight: bold; }
+/* The module of a caller or callee that is not in the one shown. */
+.elsewhere { margin-left: 4px; padding: 0 6px; border-radius: 8px; background: #eee; color: #555; font-size: 0.8rem; overflow-wrap: anywhere; }
 .muted { color: #666; }
 .mono { font-family: ui-monospace, monospace; font-size: 0.85rem; overflow-wrap: anywhere; }
 .doc { white-space: pre-wrap; }
