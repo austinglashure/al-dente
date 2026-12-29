@@ -11,8 +11,8 @@ pub struct CacheReport {
     pub root: String,
     /// Remote clones.
     pub repos: Vec<CachedRepo>,
-    /// Analysis snapshots.
-    pub snapshots: Vec<CachedSnapshot>,
+    /// Leña's index of each repository opened so far.
+    pub indexes: Vec<CachedIndex>,
     /// Total size of everything in the cache.
     pub bytes: u64,
 }
@@ -26,12 +26,12 @@ pub struct CachedRepo {
     pub bytes: u64,
 }
 
-/// One snapshot file.
+/// One index.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[schemars(transform = crate::schema::all_keys_required)]
-pub struct CachedSnapshot {
-    /// The snapshot key, `b3:…`.
-    pub key: String,
+pub struct CachedIndex {
+    /// The indexed directory; null when the index does not say.
+    pub root: Option<String>,
     pub bytes: u64,
 }
 

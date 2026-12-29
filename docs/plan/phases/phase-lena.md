@@ -43,7 +43,7 @@ Upstream items (U1–U12, C1–C5) are Leña PRs Austin brings; they are tracked
 
 ### WPL.5 Bridge crate
 **Needs:** WPL.4b.
-**Build:** `aldente-lena`: opens a Leña store with a configuration Al Dente builds, reads all facts through Leña's bulk or parameterized API, maps them to `aldente-model` per the mapping table, groups call sites into edges.
+**Build:** `aldente-lena`: opens a Leña store with a configuration Al Dente builds, reads all facts through Leña's bulk or parameterized API, maps them to `aldente-model` per the mapping table, groups call sites into edges. (Built 2026-12-29 on the adapters' output instead of a store they wrote; see `13-lena-integration.md`, "How Al Dente uses Leña".)
 **Accept**
 - Golden tests on recorded Leña stores for a Go, a Rust and a TypeScript fixture.
 - A test proves no `.lena/lena.toml` in the analyzed tree is read (a hostile one that names a fake adapter changes nothing).

@@ -12,7 +12,7 @@ Decision D13 (2026-12-15): Leña becomes Al Dente's graph generator and store. T
 ## How Al Dente uses Leña
 
 - **Linked crates** (Austin, 2026-12-15): `lena-core`, `lena-protocol` and `mesodb-core` are Cargo dependencies. `deny.toml` denies unknown git sources, so they come from crates.io releases or, during development, path dependencies on a local Leña checkout. Switching to git sources would need an explicit `deny.toml` change.
-- **Adapters run as separate processes**, launched by Al Dente, never through `sh -c`: fixed argument list, working directory set to an empty directory Al Dente owns, environment cleared except what the adapter needs, timeout, output size cap. Their stdout feeds `lena-core`'s ingest.
+- **Adapters run as separate processes**, launched by Al Dente, never through `sh -c`: fixed argument list, working directory set to an empty directory Al Dente owns, environment cleared except what the adapter needs, timeout, output size cap. Their stdout is read directly and mapped to Al Dente's model; the finished graph is written to the Leña store once. (Planned through `lena-core`'s ingest; changed 2026-12-29, because a store write costs 45 s and about 4 GB at the test standard, and that way needs two. Revisit when incremental indexing starts, WPL.8.)
 - **Al Dente's Clojure adapter writes in-process.** Its `FactBatch` is turned into Leña facts and handed to `lena-core` directly.
 - **Leña's configuration is never read from the analyzed repository.** Today `lena_core::config::Config::load` merges `<ROOT>/.lena/lena.toml`, and that file decides which adapter binaries run. Loading it would let a hostile repository choose what Al Dente executes. Al Dente builds Leña's configuration itself (see upstream item U9).
 - **Nothing is written into the analyzed repository.** The Leña store and any reports live in Al Dente's cache directory, keyed as the snapshot cache is today.
@@ -83,7 +83,7 @@ Leña does these at lower fidelity today. Al Dente integrates the current behavi
 
 - **E1. TypeScript and JavaScript resolution.** Imports, exports, re-exports, barrels, path aliases, `require`; receivers with declared or constructor-inferred classes; interface dispatch; type evidence raising certainty (D11's principle); dynamic constructs as blind spots. Spec: the former WP10.2 in `phases/phase-10.md`, appendix.
 - **E2. Python resolution.** Absolute and relative imports, `__init__` re-exports, `__all__`; `self` methods and overrides; type hints as evidence (never `certain`); decorators; dynamic constructs as blind spots. Spec: the former WP10.3, appendix.
-- **E3. Tree-sitter ambiguity.** When a name matches several definitions, emit an edge to each (all `possible`) instead of guessing one.
+- **E3. Tree-sitter ambiguity.** When a name matches several definitions, emit an edge to each (all `possible`) instead of guessing one. As of 0.3.0 such a call points at an entity that is never defined, unless one definition is in the same file: 48% of calls in Python's standard library (180,650 of 377,752). Al Dente keeps them on an `(ambiguous)` or `(unresolved)` node with the name read from the source. **The most valuable item on this list.**
 - **E4. Units for other languages.** If Leña ever models packages (`package.json`, `pyproject.toml`, `go.mod`, `Cargo.toml`), Al Dente reads them; until then Al Dente's own unit discovery covers what it can.
 - **E5. Java and C#.** Java: overloads (signatures in IDs), interface and abstract dispatch, annotations. C#: a Tree-sitter query.
 - **E6. Rust and Go adapters.** Filled in by the WPL.4 audit.
@@ -176,3 +176,29 @@ Each adapter was built from `~/lena` (commit 4b1124a) into a scratch directory a
   Both are code execution against anyone running `lena index` in a cloned repository. They belong in Austin's U9 PR.
 - **MesoDB:** `MesoDb::open(path)` panics on a path with no parent and writes its files (`now.idx`, `parquet/`, …) into the parent directory of the path given, not into a directory of its own.
 
+## Gaps in Leña's Clojure adapter (0.3.0, checked 2026-12-29)
+
+Leña's index of `fixtures/clj-rules` and a small test repository, compared with Al Dente's own analysis.
+
+Wrong graph:
+
+1. Namespaces with the same name in different services become one. The merged node keeps one service's file, and same-named functions collapse.
+2. Clojure and ClojureScript share one `clj:` prefix, so `app.ui` in `.clj` and in `.cljs` merge, and a macro and a function of the same name become one.
+3. Calls in `.cljc` files are recorded twice, once per language.
+4. Every definition except a macro is a function: constants, protocols, records, multimethods.
+5. A namespace clj-kondo does not know becomes a made-up `clj-kondo/unknown-namespace`.
+6. A file with a syntax error is reported as a success with no diagnostics.
+
+Missing calls:
+
+7. Calls outside a function: top-level code, `comment` blocks, `defmethod` bodies, methods inside `defrecord`, `reify` and `extend-type`, re-frame handlers.
+8. Multimethod and protocol calls stop at the multimethod or protocol function; implementations are not nodes.
+9. re-frame and Integrant dispatch by keyword.
+10. Functions looked up by name (`resolve`, `requiring-resolve`), and functions passed as arguments and called there.
+11. Java and JavaScript interop.
+
+Missing facts: which namespace requires which, private functions, tests, entry points, whether a use is a call or a reference (`(map f xs)` counts as a call to `f`).
+
+Safety: run inside a repository, it loads the project's `.clj-kondo` configuration, runs its hooks and writes a cache there (C1). Al Dente avoids this by running Leña elsewhere.
+
+Any language: re-indexing one changed file loses the calls into it from unchanged files (U5). Two stores in one directory mix, because MesoDB writes its index files beside the store. The Rust adapter linked 2 of about 19,000 calls across modules in this repository; one cause is that a crate `a-b` is defined as `a-b::` but called as `a_b::`.

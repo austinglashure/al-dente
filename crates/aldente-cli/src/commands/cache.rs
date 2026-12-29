@@ -1,4 +1,4 @@
-//! `aldente cache ls|gc|clear`: manages clones and snapshots.
+//! `aldente cache ls|gc|clear`: manages clones and indexes.
 
 use aldente_acquire::cache::{Layout, default_dir};
 use aldente_model::cache::{CacheRemoval, CacheReport};
@@ -17,17 +17,17 @@ pub struct CacheArgs {
 
 #[derive(Debug, Subcommand)]
 enum CacheAction {
-    /// List remote clones and snapshots with their sizes.
+    /// List remote clones and indexes with their sizes.
     Ls,
-    /// Remove temporary files and all but the newest 5 snapshots per repository.
+    /// Remove temporary files and the indexes of directories that are gone.
     Gc,
-    /// Remove every clone, snapshot and temporary file.
+    /// Remove every clone, index and temporary file.
     Clear,
 }
 
 /// Runs the cache action.
 ///
-/// Example: `aldente cache ls` prints one line per clone and snapshot.
+/// Example: `aldente cache ls` prints one line per clone and index.
 pub fn run(args: &CacheArgs, json: bool) -> anyhow::Result<ExitCode> {
     let layout = match default_dir().map(|d| Layout::open(&d)) {
         Some(Ok(layout)) => layout,
@@ -60,7 +60,7 @@ pub fn run(args: &CacheArgs, json: bool) -> anyhow::Result<ExitCode> {
         }
         CacheAction::Gc | CacheAction::Clear => {
             let result = if matches!(args.action, CacheAction::Gc) {
-                gc(&layout)
+                layout.gc()
             } else {
                 layout.clear()
             };
@@ -84,22 +84,6 @@ pub fn run(args: &CacheArgs, json: bool) -> anyhow::Result<ExitCode> {
     Ok(ExitCode::Success)
 }
 
-/// Snapshots kept per repository by `gc` (`02-architecture.md`).
-const KEEP_SNAPSHOTS: usize = 5;
-
-/// `gc`: empties `tmp` and keeps the newest snapshots per repository.
-///
-/// Example: with 7 snapshots of one repository, removes the 2 oldest.
-fn gc(layout: &Layout) -> std::io::Result<CacheRemoval> {
-    let mut removal = layout.gc()?;
-    let (names, bytes) = aldente_graph::snapshot::prune(&layout.snapshots, KEEP_SNAPSHOTS)
-        .map_err(|e| std::io::Error::other(e.to_string()))?;
-    removal.removed.extend(names);
-    removal.removed.sort();
-    removal.bytes += bytes;
-    Ok(removal)
-}
-
 /// Text form of `cache ls`.
 ///
 /// Example: a cache with one clone gives
@@ -117,12 +101,12 @@ fn render_ls(report: &CacheReport) -> Vec<String> {
             human_bytes(repo.bytes)
         )));
     }
-    for snap in &report.snapshots {
-        lines.push(format!(
-            "snapshot  {}  {}",
-            snap.key,
-            human_bytes(snap.bytes)
-        ));
+    for index in &report.indexes {
+        lines.push(printable(&format!(
+            "index     {}  {}",
+            index.root.as_deref().unwrap_or("(unfinished)"),
+            human_bytes(index.bytes)
+        )));
     }
     lines
 }

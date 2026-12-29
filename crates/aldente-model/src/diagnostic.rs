@@ -1,4 +1,4 @@
-//! Things the analyzer skipped or could not read, reported instead of dropped.
+//! Files the walk skipped or could not read, reported instead of dropped.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -38,23 +38,8 @@ pub enum DiagnosticCode {
     SkippedDir,
     /// The per-run file or byte cap was reached; later files were not read.
     LimitReached,
-    /// A build manifest that could not be parsed.
-    ManifestError,
-    /// A source root declared in a manifest that points outside the repository.
-    RootOutsideRepo,
-    /// A declared source root that does not exist.
-    MissingRoot,
-    /// A source file inside a unit but under none of its source roots.
-    OutsideRoots,
-    /// A source root no manifest declares, inferred from a file's `ns` form
-    /// because the file lay under no other root.
-    InferredRoot,
-    /// A git submodule; never fetched, so its contents are not analyzed.
+    /// A git submodule; never fetched, so its contents are missing.
     Submodule,
-    /// A source file with syntax errors; only what could be read is analyzed.
-    ParseError,
-    /// The Clojure front end failed for a unit; its files are not analyzed.
-    AnalyzerFailed,
 }
 
 impl Diagnostic {

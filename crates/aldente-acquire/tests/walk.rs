@@ -1,4 +1,4 @@
-//! The file walk on the clj-mini fixture and on hostile trees built at test
+//! The file walk on the poly-mini fixture and on hostile trees built at test
 //! time (symlinks, odd names and huge files cannot all be committed to git
 //! portably). Hostile cases 2, 3 and 8 from `docs/plan/07-safety.md`.
 
@@ -8,7 +8,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use aldente_acquire::walk::{FileKind, Limits, Walk, native_path, walk};
+use aldente_acquire::walk::{Limits, Walk, native_path, walk};
 use aldente_model::{DiagnosticCode, RepoPath};
 
 /// A fresh directory under the system temp dir (outside any git repository).
@@ -55,32 +55,19 @@ fn fixture(name: &str) -> PathBuf {
 }
 
 #[test]
-fn clj_mini_walk_finds_sources_and_the_manifest() {
-    let w = walk(&fixture("clj-mini"), &Limits::default());
+fn a_walk_finds_every_source_file_in_order() {
+    let w = walk(&fixture("poly-mini"), &Limits::default());
     let p = paths(&w);
-    assert_eq!(p.len(), 14, "{p:?}");
-    assert!(p.contains(&"deps.edn"));
-    assert!(p.contains(&"src/shop/model.cljc"));
-    assert!(p.contains(&"test/shop/pricing_test.clj"));
-    assert!(!p.iter().any(|f| f.ends_with(".md") || f.ends_with(".snap")));
+    for file in ["src/shop/core.clj", "py/shop/cart.py", "go/main.go"] {
+        assert!(p.contains(&file), "{p:?}");
+    }
+    assert!(!p.iter().any(|f| f.ends_with(".edn")), "{p:?}");
     let mut sorted = p.clone();
     sorted.sort_unstable();
-    assert_eq!(p, sorted, "files are sorted");
+    assert_eq!(p, sorted);
     assert!(w.diagnostics.is_empty(), "{:?}", w.diagnostics);
-    let deps = w
-        .files
-        .iter()
-        .find(|f| f.path.as_str() == "deps.edn")
-        .unwrap();
-    assert!(matches!(deps.kind, FileKind::Manifest(_)));
-    assert_eq!(deps.hash.len(), 64);
-}
-
-#[test]
-fn walks_are_deterministic() {
-    let a = walk(&fixture("clj-mini"), &Limits::default());
-    let b = walk(&fixture("clj-mini"), &Limits::default());
-    assert_eq!(a, b);
+    assert_eq!(w.files[0].hash.len(), 64);
+    assert_eq!(w, walk(&fixture("poly-mini"), &Limits::default()));
 }
 
 #[test]

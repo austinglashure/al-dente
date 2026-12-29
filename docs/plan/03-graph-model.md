@@ -80,7 +80,7 @@ Parallel edges are kept distinct by `(from, to, kind, reason)`; call sites hang 
 A blind spot is recorded three ways so it cannot be missed:
 
 1. a `hole` or `platform` node with an edge into it, visible in the graph;
-2. a row in the snapshot's `blindspot` table with a category (`dynamic-eval`, `dynamic-resolve`, `interop`, `unresolved-symbol`, `unparsed-file`, `macro-generated`, `reflection`) and a location;
+2. a row in the snapshot's `blindspot` table with a category (`dynamic-eval`, `dynamic-resolve`, `interop`, `unresolved-symbol`, `unparsed-file`, `macro-generated`, `reflection`, and `limited-analysis` for what a language's adapter never sees) and a location;
 3. a count in the summary every `analyze` prints.
 
 ## Identifiers
@@ -106,6 +106,7 @@ endpoint, datastore, host, state:  <kind>:<text>      opaque until Phases 6 and 
 - In `<name>`, `%` is written `%25` and `@` is written `%40`, so the first bare `@` always starts an impl discriminator. Discriminators are written as-is.
 - Hole IDs parse the category up to the first `@` and `line`/`col` from the right, so file names may contain `:` and `@`.
 
+- Other languages use `bash`, `go`, `javascript`, `php`, `python`, `ruby`, `rust`, `typescript`, and `javasrc` for Java, because `java` is reserved. Their namespaces are Leña's modules with `/` written as `.` (`src/shop/cart.py` is `src.shop.cart`). Calls whose target is not known go to the external namespaces `(unresolved)` and `(ambiguous)` (several definitions share the name).
 - `<lang>` is `clj` for Clojure-family code. A definition from a `.cljc` file is one node with a `langs` attribute (`["clj","cljs"]`); edges carry the language they were resolved in when it differs. `.cljs`-only code sets `langs` to `["cljs"]`.
 - The root unit's directory is written `.`.
 - **Short forms.** The CLI accepts any unambiguous suffix (`billing.core/charge!`, even `charge!`). Ambiguity returns the candidates with exit code 3. The JSON output always uses full IDs.

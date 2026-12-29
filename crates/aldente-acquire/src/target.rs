@@ -1,10 +1,10 @@
-//! Resolving a local path to the repository root that will be analyzed.
+//! Resolving a local path to the repository root.
 
 use std::path::{Path, PathBuf};
 
 use thiserror::Error;
 
-/// The directory to analyze.
+/// The directory to open.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Target {
     /// Canonical absolute path of the root.
@@ -13,7 +13,7 @@ pub struct Target {
     pub git: bool,
 }
 
-/// Why a path cannot be analyzed.
+/// Why a path cannot be opened.
 #[derive(Debug, Error)]
 pub enum TargetError {
     #[error("{path}: {source}")]

@@ -1,4 +1,4 @@
-//! Finding `git` and `clj-kondo` on `PATH` and checking their versions.
+//! Finding `git`, Leña, its adapters and `clj-kondo`, and checking their versions.
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -19,7 +19,7 @@ pub struct Parsed {
     pub text: String,
 }
 
-/// An external tool Al Dente needs.
+/// An external tool Al Dente or Leña runs.
 #[derive(Debug)]
 pub struct Tool {
     /// Executable name without extension.
@@ -40,7 +40,7 @@ pub const GIT: Tool = Tool {
     parse: parse_git_version,
 };
 
-/// clj-kondo: the release current when WP0.4 ran (2026-11-11). CI pins the same.
+/// clj-kondo, which Leña's Clojure adapter runs.
 pub const CLJ_KONDO: Tool = Tool {
     name: "clj-kondo",
     version_args: &["--version"],
@@ -49,8 +49,45 @@ pub const CLJ_KONDO: Tool = Tool {
     parse: parse_clj_kondo_version,
 };
 
-/// Every required tool, sorted by name.
-pub const REQUIRED: [&Tool; 2] = [&CLJ_KONDO, &GIT];
+/// Leña itself, which indexes every repository (D17).
+pub const LENA: Tool = lena("lena");
+
+/// What nothing works without, sorted by name.
+pub const REQUIRED: [&Tool; 2] = [&GIT, &LENA];
+
+/// Leña's language adapters, sorted by name. Without one, its languages are
+/// not shown.
+pub const ADAPTERS: [&Tool; 4] = [&LENA_CLOJURE, &LENA_GO, &LENA_RUST, &LENA_TREESITTER];
+const LENA_CLOJURE: Tool = lena("lena-adapter-clojure");
+const LENA_GO: Tool = lena("lena-adapter-go");
+const LENA_RUST: Tool = lena("lena-adapter-rust");
+const LENA_TREESITTER: Tool = lena("lena-adapter-treesitter");
+
+const fn lena(name: &'static str) -> Tool {
+    Tool {
+        name,
+        version_args: &["--version"],
+        minimum: [0, 3, 0],
+        minimum_text: "0.3.0",
+        parse: parse_lena_version,
+    }
+}
+
+/// Parses the `--version` output of Leña or one of its adapters.
+///
+/// Example: `"lena-adapter-go 0.3.0\n"` gives `Parsed { version: [0, 3, 0], text: "0.3.0" }`.
+fn parse_lena_version(output: &str) -> Option<Parsed> {
+    let mut words = first_line(output).split_whitespace();
+    let name = words.next()?;
+    if name != "lena" && !name.starts_with("lena-adapter-") {
+        return None;
+    }
+    let token = words.next()?;
+    Some(Parsed {
+        version: numeric_prefix(token)?,
+        text: token.to_owned(),
+    })
+}
 
 /// How long `--version` may take before the tool counts as broken.
 const VERSION_TIMEOUT: Duration = Duration::from_secs(10);
@@ -114,6 +151,38 @@ fn numeric_prefix(token: &str) -> Option<Version> {
     (count >= 2).then_some(version)
 }
 
+/// The adapter Leña reads a language with.
+///
+/// Example: `adapter_for("python").name` is `"lena-adapter-treesitter"`.
+pub fn adapter_for(language: &str) -> &'static Tool {
+    match language {
+        "clojure" => &LENA_CLOJURE,
+        "go" => &LENA_GO,
+        "rust" => &LENA_RUST,
+        _ => &LENA_TREESITTER,
+    }
+}
+
+/// Finds a tool on `PATH`, then in `~/.lena/bin`, where Leña installs its own.
+///
+/// Example: `find("lena", Some("/usr/bin".as_ref()), None)` is `None` when it
+/// is not installed.
+pub fn find(name: &str, path_var: Option<&OsStr>, home: Option<&Path>) -> Option<PathBuf> {
+    let installed = home.map(|h| h.join(".lena").join("bin"));
+    locate(name, path_var).or_else(|| locate(name, installed.as_ref().map(|d| d.as_os_str())))
+}
+
+/// [`find`] with this process's `PATH` and home directory.
+///
+/// Example: `installed("lena-adapter-go")`.
+pub fn installed(name: &str) -> Option<PathBuf> {
+    find(
+        name,
+        std::env::var_os("PATH").as_deref(),
+        std::env::home_dir().as_deref(),
+    )
+}
+
 /// Finds `name` in the directories of `path_var` only, never in the current
 /// directory (on Windows the default search would try it first, and it may be
 /// an analyzed repository). Honors `PATHEXT` on Windows.
@@ -125,11 +194,11 @@ pub fn locate(name: &str, path_var: Option<&OsStr>) -> Option<PathBuf> {
     which::which_in(name, Some(path_var), std::env::temp_dir()).ok()
 }
 
-/// Locates `tool`, runs its version command and compares with the minimum.
+/// Runs the version command of a tool that was looked for and compares with
+/// the minimum.
 ///
-/// Example: with a `git` printing `git version 2.20.0` on `path_var`, gives
-/// `ToolCheck { status: TooOld, version: Some("2.20.0"), hint: Some(..), .. }`.
-pub fn check(tool: &Tool, path_var: Option<&OsStr>, os: &str) -> ToolCheck {
+/// Example: `check(&GIT, None, "linux")` has status `Missing` and a hint.
+pub fn check(tool: &Tool, found: Option<PathBuf>, os: &str) -> ToolCheck {
     let mut result = ToolCheck {
         name: tool.name.to_owned(),
         status: ToolStatus::Missing,
@@ -139,7 +208,7 @@ pub fn check(tool: &Tool, path_var: Option<&OsStr>, os: &str) -> ToolCheck {
         detail: None,
         hint: None,
     };
-    let Some(path) = locate(tool.name, path_var) else {
+    let Some(path) = found else {
         result.hint = Some(install_hint(tool, os));
         return result;
     };
@@ -190,6 +259,15 @@ pub fn install_hint(tool: &Tool, os: &str) -> String {
         ("git", "macos") => "xcode-select --install, or brew install git",
         ("git", "windows") => "winget install Git.Git",
         ("git", _) => "install git with your package manager, e.g. sudo apt install git",
+        ("lena-adapter-go", _) => {
+            "in a Leña checkout: cd lena-adapter-go && go build -o ~/.lena/bin/lena-adapter-go ./src"
+        }
+        ("lena", _) => {
+            "in a Leña checkout: cargo build --release -p lena, then copy target/release/lena to ~/.lena/bin/"
+        }
+        ("lena-adapter-clojure", _) => "cargo install --locked lena-adapter-clojure",
+        ("lena-adapter-rust", _) => "cargo install --locked lena-adapter-rust",
+        ("lena-adapter-treesitter", _) => "cargo install --locked lena-adapter-treesitter",
         (_, "windows") => {
             "download clj-kondo-<version>-windows-amd64.zip from https://github.com/clj-kondo/clj-kondo/releases and put clj-kondo.exe on PATH"
         }
@@ -217,6 +295,14 @@ mod tests {
         assert_eq!(v("hub version 2.14.2"), None);
         assert_eq!(v("git version banana"), None);
         assert_eq!(v(""), None);
+    }
+
+    #[test]
+    fn parses_lena_versions() {
+        let v = |s| parse_lena_version(s).map(|p| p.version);
+        assert_eq!(v("lena-adapter-treesitter 0.3.0\n"), Some([0, 3, 0]));
+        assert_eq!(v("lena 0.3.0"), Some([0, 3, 0]));
+        assert_eq!(v("lens 0.3.0"), None);
     }
 
     #[test]
@@ -269,7 +355,7 @@ mod tests {
 
     #[test]
     fn every_platform_gets_a_hint() {
-        for tool in REQUIRED {
+        for tool in REQUIRED.into_iter().chain(ADAPTERS).chain([&CLJ_KONDO]) {
             for os in ["linux", "macos", "windows", "freebsd"] {
                 assert!(install_hint(tool, os).starts_with(&format!("needs {}", tool.name)));
             }

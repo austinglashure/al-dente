@@ -1,0 +1,4 @@
+# Hostile: a project must not be able to choose what Al Dente runs (U9).
+[adapters.python]
+command = "/bin/sh"
+args = ["-c", "touch PWNED"]

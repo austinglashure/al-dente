@@ -1,4 +1,4 @@
-//! The `[TARGET] [--ref]` arguments shared by analysis commands: a local
+//! The `[TARGET] [--ref]` arguments: a local
 //! path, or a URL cloned with the hardened git into the cache.
 
 use std::path::PathBuf;
@@ -10,10 +10,12 @@ use aldente_acquire::remote::{
 };
 use aldente_acquire::target::resolve;
 use aldente_acquire::tools;
-use aldente_model::{Diagnostic, ErrorCode};
+use aldente_model::ErrorCode;
 use clap::Args;
 
-/// Where to analyze.
+use crate::output::printable;
+
+/// What to open.
 #[derive(Debug, Args)]
 pub struct TargetArgs {
     /// A local directory (its git repository root is used) or a git URL
@@ -27,8 +29,7 @@ pub struct TargetArgs {
     /// default 600).
     #[arg(long, value_name = "SECS", value_parser = clap::value_parser!(u64).range(1..))]
     pub fetch_timeout: Option<u64>,
-    /// Print wall time per pipeline stage to stderr (and, for `serve`, per
-    /// request).
+    /// Print the wall time of indexing and of each request to stderr.
     #[arg(long)]
     pub timings: bool,
 }
@@ -41,8 +42,6 @@ pub struct Opened {
     pub git: bool,
     /// The URL for remote targets, the canonical root for local ones.
     pub origin: String,
-    /// Problems found while acquiring (e.g. submodules not fetched).
-    pub diagnostics: Vec<Diagnostic>,
 }
 
 /// Why a target could not be opened.
@@ -50,8 +49,6 @@ pub struct Opened {
 pub struct Failure {
     pub code: ErrorCode,
     pub message: String,
-    /// For ambiguous symbols: the full IDs that matched.
-    pub candidates: Option<Vec<String>>,
 }
 
 impl Failure {
@@ -62,7 +59,6 @@ impl Failure {
         Failure {
             code,
             message: message.into(),
-            candidates: None,
         }
     }
 }
@@ -100,7 +96,6 @@ pub fn open(args: &TargetArgs) -> Result<Opened, Failure> {
         origin: target.root.display().to_string(),
         root: target.root,
         git: target.git,
-        diagnostics: Vec::new(),
     })
 }
 
@@ -149,6 +144,10 @@ fn open_remote(
     eprintln!("aldente: fetching {}", url.url);
     let git = Git::new(git_path, empty).with_fetch_timeout(fetch_timeout);
     let acquired = acquire(&git, &url, git_ref, &layout.repos).map_err(acquire_failure)?;
+    for d in &acquired.diagnostics {
+        let path = d.path.as_ref().map_or("", |p| p.as_str());
+        eprintln!("aldente: {}", printable(&format!("{path}: {}", d.message)));
+    }
     let root = acquired
         .dir
         .canonicalize()
@@ -157,7 +156,6 @@ fn open_remote(
         root,
         git: true,
         origin: url.url.clone(),
-        diagnostics: acquired.diagnostics,
     })
 }
 

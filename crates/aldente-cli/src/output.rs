@@ -39,7 +39,7 @@ pub fn printable(s: &str) -> String {
 /// Reports a failure: a failure envelope on stdout with `--json`, otherwise
 /// `aldente: <message>` on stderr. Returns the matching exit code.
 ///
-/// Example: `fail("units", &Failure::new(Usage, "bad target"), false)` prints
+/// Example: `fail("serve", &Failure::new(Usage, "bad target"), false)` prints
 /// `aldente: bad target` and returns `ExitCode::Usage`.
 pub fn fail(
     tag: &str,
@@ -47,28 +47,12 @@ pub fn fail(
     json: bool,
 ) -> anyhow::Result<aldente_model::ExitCode> {
     if json {
-        let mut env = aldente_model::Envelope::<()>::failure(tag, failure.code, &failure.message);
-        if let Some(body) = env.error.as_mut() {
-            body.candidates = failure.candidates.clone();
-        }
+        let env = aldente_model::Envelope::<()>::failure(tag, failure.code, &failure.message);
         print_json(&env)?;
     } else {
         eprintln!("aldente: {}", printable(&failure.message));
-        for c in failure.candidates.iter().flatten() {
-            eprintln!("  {}", printable(c));
-        }
     }
     Ok(failure.code.exit_code())
-}
-
-/// The JSON string form of a model enum value.
-///
-/// Example: `token(&EdgeKind::Calls)` is `"calls"`.
-pub fn token<T: serde::Serialize>(value: &T) -> String {
-    match serde_json::to_value(value) {
-        Ok(serde_json::Value::String(s)) => s,
-        other => format!("{other:?}"),
-    }
 }
 
 /// Whether `err` means the reader of stdout went away (e.g. `aldente … | head`).

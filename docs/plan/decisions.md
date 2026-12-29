@@ -127,3 +127,33 @@ Matches Leña's manifest. Add the full license text as `LICENSE`, SPDX headers a
 **Amends** WPL.4's verdict for the Rust adapter, and D14's list of blockers for as long as this holds.
 
 **Ends** before Al Dente is offered for untrusted repositories: at the latest Phase 6 (vetting) or a public release. The deferred items must be fixed by then.
+
+## D17. Leña is the analyzer; Al Dente is the interface
+
+**Decision** (Austin, 2026-12-29). Leña is the source of truth for analysis, in every language including Clojure. Al Dente is the UI on top of it. Launching Al Dente is one step: it runs `lena index`, then shows the result. Anything in the UI that would expose a gap in Leña's graph is removed for now; the UI is deliberately very basic.
+
+**What follows.**
+
+- `aldente [TARGET]` (and `serve`) runs `lena index` into a store in Al Dente's cache and reads that store. Nothing is written into the repository.
+- Leña runs from its store's directory with that directory as its home, so neither the repository nor `~/.lena/lena.toml` configures it. clj-kondo then ignores the repository's `.clj-kondo` too (checked with a hook).
+- Changed files mean a full index into a fresh store, until U5 is fixed.
+- The UI has a module map, a module's functions, search, callers, callees and source. Certainty, blind spots, craters, rankings, coverage, dead code, traces and build units are gone from it. They come back as Leña can support them. One line in the UI says calls without a definition are not shown.
+- Analysis fixes go into Leña, not into Al Dente.
+
+**Amends** D13 (no staged Clojure cutover: the GUI cut over at once), D14 (gaps are not shown as blind spots in the GUI for now) and D16 (Al Dente does run `lena index`, for trusted repositories).
+
+The other CLI commands were left on Al Dente's own analyzer; D18 removed them.
+
+## D18. Al Dente is only a UI
+
+**Decision** (Austin, 2026-12-29): "I don't want al-dente to be an analyzer at all. Just UI."
+
+**What follows.**
+
+- Al Dente's own analyzer is gone, with every command that needed it: `analyze`, `blindspots`, `churn`, `communities`, `coverage`, `crater`, `cycles`, `deadcode`, `find`, `graph`, `hotspots`, `lib`, `metrics`, `show`, `trace` and `units`. So are its store, its rule files and the acceptance and benchmark tools. All of it is in git history before this decision.
+- What is left: opening the UI (`aldente [TARGET]`), `doctor`, `cache` and `schema`.
+- A node is a module or a definition; an edge is a call. Certainty, reasons, blind spots and build units are not in the model any more. An ID is `<language>:<module>` or `<language>:<module>/<name>`, with Leña's name for the language, so a language added to Leña needs no change to the model.
+- Every JSON shape changed, so the schemas are `v2`.
+- `lena` is required (`doctor` fails without it). clj-kondo is optional: Leña's Clojure adapter runs it.
+
+**Amends** the whole plan: documents 03, 04, 08, 09, 10, 11 and 12, most of 05, and phases 1 to 4 and 6 to 10 describe the analyzer. They are kept as a record and as ideas for Leña. **Supersedes** D13's staged cutover (WPL.10 and WPL.12 to WPL.14).

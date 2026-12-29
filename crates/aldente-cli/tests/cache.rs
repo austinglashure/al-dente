@@ -41,25 +41,25 @@ fn valid(cache: &Path, schema: &str, value: &Value) -> bool {
 }
 
 #[test]
-fn ls_lists_clones_and_snapshots() {
+fn ls_lists_clones_and_indexes() {
     let cache = cache_dir("ls");
     let clone = cache.join("repos/github.com/metosin/reitit");
     fs::create_dir_all(clone.join(".git")).unwrap();
     fs::write(clone.join("a.clj"), "(ns a)").unwrap();
-    fs::create_dir_all(cache.join("snapshots")).unwrap();
-    fs::write(cache.join("snapshots/abcd.db"), "xx").unwrap();
+    fs::create_dir_all(cache.join("lena/abcd")).unwrap();
+    fs::write(cache.join("lena/abcd/aldente-root"), "/home/me/shop").unwrap();
 
     let out = run(&cache, &["cache", "ls", "--json"]);
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     let env = json(&out);
-    assert_eq!(env["schema"], "aldente/cache/v1");
+    assert_eq!(env["schema"], "aldente/cache/v2");
     assert!(valid(&cache, "cache", &env["data"]), "{env:#}");
     assert_eq!(env["data"]["repos"][0]["path"], "github.com/metosin/reitit");
-    assert_eq!(env["data"]["snapshots"][0]["key"], "b3:abcd");
+    assert_eq!(env["data"]["indexes"][0]["root"], "/home/me/shop");
 
     let text = String::from_utf8(run(&cache, &["cache", "ls"]).stdout).unwrap();
     assert!(text.contains("github.com/metosin/reitit"), "{text}");
-    assert!(text.contains("b3:abcd"), "{text}");
+    assert!(text.contains("/home/me/shop"), "{text}");
     fs::remove_dir_all(cache).unwrap();
 }
 
@@ -71,7 +71,7 @@ fn clear_and_gc_remove_only_cache_contents() {
     fs::write(cache.join("tmp/leftover"), "1").unwrap();
 
     let gc = json(&run(&cache, &["cache", "gc", "--json"]));
-    assert_eq!(gc["schema"], "aldente/cache-removal/v1");
+    assert_eq!(gc["schema"], "aldente/cache-removal/v2");
     assert!(valid(&cache, "cache-removal", &gc["data"]));
     assert_eq!(gc["data"]["removed"], serde_json::json!(["tmp/leftover"]));
     assert!(cache.join("repos/h/o/n").exists());
@@ -87,7 +87,7 @@ fn clear_and_gc_remove_only_cache_contents() {
 #[test]
 fn fetch_timeout_applies_to_url_targets_only() {
     let cache = cache_dir("fetch-timeout");
-    let out = run(&cache, &["units", "--json", "--fetch-timeout", "60", "."]);
+    let out = run(&cache, &["serve", "--json", "--fetch-timeout", "60", "."]);
     assert_eq!(out.status.code(), Some(2), "{out:?}");
     let env = json(&out);
     assert_eq!(env["error"]["code"], "usage");
@@ -110,12 +110,12 @@ fn dangerous_urls_are_usage_errors_before_git_runs() {
         "https://user:pw@github.com/a/b",
         "https://github.com/a/../b",
     ] {
-        let out = run(&cache, &["units", "--json", url]);
+        let out = run(&cache, &["serve", "--json", url]);
         assert_eq!(out.status.code(), Some(2), "{url}: {out:?}");
         assert_eq!(json(&out)["error"]["code"], "usage", "{url}");
     }
     // A leading dash would be read as an option, so pass it after `--`.
-    let out = run(&cache, &["units", "--json", "--", "-oProxyCommand=touch x"]);
+    let out = run(&cache, &["serve", "--json", "--", "-oProxyCommand=touch x"]);
     assert_eq!(out.status.code(), Some(2), "{out:?}");
     assert!(
         !cache.join("repos").exists()
@@ -127,12 +127,12 @@ fn dangerous_urls_are_usage_errors_before_git_runs() {
 #[test]
 fn ref_is_only_for_urls() {
     let cache = cache_dir("ref");
-    let out = run(&cache, &["units", "--ref", "main", "."]);
+    let out = run(&cache, &["serve", "--ref", "main", "."]);
     assert_eq!(out.status.code(), Some(2));
     let out = run(
         &cache,
         &[
-            "units",
+            "serve",
             "--json",
             "--ref",
             "--upload-pack=x",

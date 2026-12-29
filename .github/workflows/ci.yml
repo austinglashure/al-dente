@@ -6,7 +6,6 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  CLJ_KONDO_VERSION: "2026.10.26"
 
 jobs:
   check:
@@ -27,42 +26,6 @@ jobs:
           components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@v2
-
-      - name: Install clj-kondo (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          curl -sSfL -o kondo.zip "https://github.com/clj-kondo/clj-kondo/releases/download/v${CLJ_KONDO_VERSION}/clj-kondo-${CLJ_KONDO_VERSION}-linux-amd64.zip"
-          mkdir -p "$HOME/.local/bin" && unzip -o kondo.zip -d "$HOME/.local/bin" && rm kondo.zip
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-
-      - name: Install clj-kondo (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          curl -sSfL -o kondo.zip "https://github.com/clj-kondo/clj-kondo/releases/download/v${CLJ_KONDO_VERSION}/clj-kondo-${CLJ_KONDO_VERSION}-macos-aarch64.zip"
-          mkdir -p "$HOME/.local/bin" && unzip -o kondo.zip -d "$HOME/.local/bin" && rm kondo.zip
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-
-      - name: Install clj-kondo (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $dir = Join-Path $env:USERPROFILE "clj-kondo"
-          Invoke-WebRequest -Uri "https://github.com/clj-kondo/clj-kondo/releases/download/v$env:CLJ_KONDO_VERSION/clj-kondo-$env:CLJ_KONDO_VERSION-windows-amd64.zip" -OutFile kondo.zip
-          Expand-Archive -Path kondo.zip -DestinationPath $dir -Force
-          Remove-Item kondo.zip
-          Add-Content -Path $env:GITHUB_PATH -Value $dir
-
-      - name: clj-kondo version
-        run: clj-kondo --version
-
-      # WP0.3: the fixture must stay valid Clojure. Exit 2 = warnings (fine), 3 = errors.
-      - name: lint clj-mini fixture
-        shell: bash
-        run: |
-          set +e
-          clj-kondo --lint fixtures/clj-mini
-          code=$?
-          if [ "$code" -ge 3 ]; then exit "$code"; fi
 
       - uses: taiki-e/install-action@v2
         with:
@@ -105,30 +68,3 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           npm run e2e
-
-      # Scale test at the test standard (D15; ui/e2e/large.spec.ts). The
-      # torture sizes are Phase 9's and do not run here.
-      # Runners draw WebGL in software (SwiftShader: about 4 frames a second
-      # locally, 35 on an integrated GPU), so time budgets are multiplied by
-      # 10 here and the frame-rate floor is not checked (it needs ALDENTE_E2E_GPU=1).
-      - name: UI scale test on the synthetic corpus (Linux, relaxed 10x)
-        if: runner.os == 'Linux'
-        working-directory: ui
-        run: |
-          cargo build --release -p aldente-cli -p bench
-          ALDENTE_E2E_LARGE=1 ALDENTE_E2E_RELAXED=10 ALDENTE_BIN=../target/release/aldente npx playwright test e2e/large.spec.ts
-
-      # WP0.4: doctor must find the real git and clj-kondo (clj-kondo.exe on Windows).
-      - name: doctor
-        run: cargo run -q -p aldente-cli -- doctor
-
-      # WP1.7: the DOT output must be valid Graphviz input.
-      - name: graph --format dot renders with Graphviz (Linux)
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          sudo apt-get install -y graphviz
-          cp -r fixtures/clj-mini "$RUNNER_TEMP/clj-mini"
-          set -o pipefail
-          cargo run -q -p aldente-cli -- graph --level namespace --format dot "$RUNNER_TEMP/clj-mini" | dot -Tsvg > "$RUNNER_TEMP/clj-mini.svg"
-

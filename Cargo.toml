@@ -2,7 +2,7 @@
 resolver = "3"
 members = ["crates/*"]
 # Plain `cargo run` / `cargo build` mean the `aldente` binary. Workspace-wide
-# commands (tests, clippy, the acceptance runner) name `--workspace` or `-p`.
+# commands (tests, clippy) name `--workspace`.
 default-members = ["crates/aldente-cli"]
 
 [workspace.package]
@@ -15,7 +15,6 @@ publish = false
 [workspace.dependencies]
 aldente-model = { path = "crates/aldente-model" }
 anyhow = "1"
-insta = "1"
 clap = { version = "4", features = ["derive"] }
 schemars = "1"
 serde = { version = "1", features = ["derive"] }
@@ -25,36 +24,20 @@ which = "8"
 dirs = "7"
 ignore = "0.4"
 blake3 = "1"
-rayon = "1"
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "macros", "signal"] }
 rust-embed = "8"
-toml = "1"
-# `find --regex` (05-cli.md); linear-time matching, so a hostile pattern cannot hang a search.
-regex = "1"
-rusqlite = { version = "0.42", features = ["bundled"] }
-tree-sitter = "0.26"
-tree-sitter-clojure-orchard = "0.2"
 aldente-acquire = { path = "crates/aldente-acquire" }
-aldente-adapter = { path = "crates/aldente-adapter" }
 aldente-graph = { path = "crates/aldente-graph" }
 aldente-server = { path = "crates/aldente-server" }
-aldente-clj = { path = "crates/aldente-clj" }
-aldente-testkit = { path = "crates/aldente-testkit" }
-aldente-rules = { path = "crates/aldente-rules" }
-aldente-analysis = { path = "crates/aldente-analysis" }
 aldente-lena = { path = "crates/aldente-lena" }
-# Leña, linked as crates (D13).
+# Leña's store, linked as a crate (D13).
 lena-core = "0.3.0"
-lena-protocol = "0.3.0"
-# The store under lena-core; same version lena-core 0.3.0 uses.
-mesodb-core = "0.4.1"
-bench = { path = "crates/bench" }
+# The type lena-core returns query results in; same version it uses.
+arrow = "58.2.0"
 # dev-only
 jsonschema = { version = "0.61", default-features = false }
 proptest = "1"
-# Source map v3 for ClojureScript traces (08-crater-and-traces.md names it).
-sourcemap = { version = "9", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
