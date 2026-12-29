@@ -1,13 +1,14 @@
 // The GUI: a map of modules, a module's functions, search, and details of
 // what is selected. It shows what Leña's graph holds and nothing more (D17).
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Api, initToken } from './api';
 import { Details, type Selected } from './Details';
 import { GraphView } from './GraphView';
 import { layout } from './layout';
-import { fill, isModule, moduleOf, newGraph } from './model';
+import { fill, isModule, moduleOf, newGraph, positions, type Positions } from './model';
 import type { GNode, Payload } from './types';
+import { openIn, selectIn, useViewHistory, type View } from './viewHistory';
 
 /** The app. */
 export function App() {
@@ -25,53 +26,66 @@ export function App() {
   // Answers can arrive out of order; only the latest request of a kind counts.
   const latest = useRef({ canvas: 0, details: 0, search: 0 });
 
-  /** Shows a module's functions, or the map of modules. */
-  const open = useCallback(
+  /** The module asked for last; undefined if there was none or it failed. */
+  const asked = useRef<string | null | undefined>(undefined);
+  /** Finished layouts, so going back finds everything where it was. */
+  const settled = useRef(new Map<string | null, Positions>());
+
+  /** Shows a module's functions, or the map of modules, unless it is there already. */
+  const showCanvas = useCallback(
     async (id: string | null) => {
+      if (asked.current === id) return;
+      asked.current = id;
       const turn = ++latest.current.canvas;
       try {
         const payload = await (id === null ? api.modules() : api.functions(id));
         if (turn !== latest.current.canvas) return;
-        fill(graph, payload);
+        const at = settled.current.get(id);
+        fill(graph, payload, at);
         setShown(payload);
         setModule(id);
-        setError(null);
         setVersion((v) => v + 1);
-        layout(graph, () => setVersion((v) => v + 1));
+        if (at) return;
+        layout(graph, () => {
+          if (turn === latest.current.canvas) settled.current.set(id, positions(graph));
+          setVersion((v) => v + 1);
+        });
       } catch (e) {
+        if (turn !== latest.current.canvas) return;
+        asked.current = undefined;
         fail(e);
       }
     },
     [api, graph, fail],
   );
 
-  const select = useCallback(
-    async (id: string) => {
+  const showDetails = useCallback(
+    async (id: string | null) => {
       const turn = ++latest.current.details;
-      // Decided now: by the time the answer is here, a double-click may have
-      // opened the module this was a click on.
-      const elsewhere = !graph.hasNode(id);
+      if (id === null) return setSelected(null);
       try {
         const d = await api.node(id);
         // A definition without readable source is still worth showing.
         const source = isModule(d.node) ? null : await api.source(id).catch(() => null);
-        if (turn !== latest.current.details) return;
-        setSelected({ ...d, source });
-        setError(null);
-        if (elsewhere) await open(isModule(d.node) ? null : moduleOf(id));
+        if (turn === latest.current.details) setSelected({ ...d, source });
       } catch (e) {
-        fail(e);
+        if (turn === latest.current.details) fail(e);
       }
     },
-    [api, graph, open, fail],
+    [api, fail],
   );
 
-  const started = useRef(false);
-  useEffect(() => {
-    if (started.current) return;
-    started.current = true;
-    void open(null);
-  }, [open]);
+  const show = useCallback(
+    (view: View) => {
+      setError(null);
+      void showCanvas(view.module);
+      void showDetails(view.selected);
+    },
+    [showCanvas, showDetails],
+  );
+  const { go, undo, redo, canUndo, canRedo } = useViewHistory(show);
+  const open = (id: string | null) => go((view) => openIn(view, id));
+  const select = (id: string) => go(() => selectIn(id));
 
   const search = (q: string) => {
     setQuery(q);
@@ -95,7 +109,7 @@ export function App() {
         <ul data-testid="list">
           {listed.map((n) => (
             <li key={n.id} className={n.id === selected?.node.id ? 'selected' : ''}>
-              <button type="button" data-node-id={n.id} title={n.id} onClick={() => void select(n.id)} onDoubleClick={() => isModule(n) && void open(n.id)}>
+              <button type="button" data-node-id={n.id} title={n.id} onClick={() => select(n.id)} onDoubleClick={() => isModule(n) && open(n.id)}>
                 {n.name}
               </button>
             </li>
@@ -104,7 +118,15 @@ export function App() {
       </aside>
       <main>
         <nav>
-          <button type="button" onClick={() => void open(null)}>
+          <span className="steps">
+            <button type="button" disabled={!canUndo} title="Undo (Ctrl+Z, or the browser's back)" onClick={undo}>
+              Undo
+            </button>
+            <button type="button" disabled={!canRedo} title="Redo (Ctrl+Shift+Z, or the browser's forward)" onClick={redo}>
+              Redo
+            </button>
+          </span>
+          <button type="button" onClick={() => open(null)}>
             All modules
           </button>
           {module !== null && <span data-testid="open-module"> › {module.slice(module.indexOf(':') + 1)}</span>}
@@ -115,11 +137,11 @@ export function App() {
             </span>
           )}
         </nav>
-        <GraphView graph={graph} version={version} selected={selected?.node.id ?? null} onSelect={(id) => void select(id)} onOpen={(id) => id === moduleOf(id) && void open(id)} />
+        <GraphView graph={graph} version={version} selected={selected?.node.id ?? null} onSelect={select} onOpen={(id) => id === moduleOf(id) && open(id)} />
       </main>
       <aside className="right">
         {selected ? (
-          <Details d={selected} onSelect={(id) => void select(id)} onOpen={(id) => void open(id)} />
+          <Details d={selected} onSelect={select} onOpen={open} />
         ) : (
           <p className="muted">Click a module or function to see its callers, callees and source. Double-click a module to see its functions.</p>
         )}

@@ -38,16 +38,26 @@ export function moduleOf(id: string): string {
   return slash < 0 ? id : id.slice(0, slash);
 }
 
+/** Where nodes are on the canvas, by ID. */
+export type Positions = Map<string, { x: number; y: number }>;
+
+/** Where every node is now, for `fill` later.
+ *  Example: `positions(g).get('go:main')` is `{ x: 1.5, y: 7 }`. */
+export function positions(g: CanvasGraph): Positions {
+  return new Map(g.mapNodes((id, { x, y }) => [id, { x, y }]));
+}
+
 /** Replaces what is on the canvas: modules or functions with the calls
- *  between them.
+ *  between them. Nodes missing from `at` get a random position.
  *  Example: `fill(g, { nodes: [a, b], edges: [a→b], truncated: false })` gives 2 nodes and 1 edge. */
-export function fill(g: CanvasGraph, p: Payload, random: () => number = Math.random): void {
+export function fill(g: CanvasGraph, p: Payload, at: Positions = new Map()): void {
   g.clear();
   for (const n of p.nodes) {
     g.mergeNode(n.id, {
       label: n.name,
-      x: random() * 10,
-      y: random() * 10,
+      x: Math.random() * 10,
+      y: Math.random() * 10,
+      ...at.get(n.id),
       size: isModule(n) ? Math.min(5 + 1.5 * Math.log2(1 + (n.members ?? 0)), 20) : 5,
       color: isModule(n) ? '#2171b5' : '#238b45',
     });

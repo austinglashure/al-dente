@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { fill, moduleOf, newGraph } from './model';
+import { fill, moduleOf, newGraph, positions } from './model';
 
 test('the canvas shows the nodes and calls it was given, and only those', () => {
   const g = newGraph();
@@ -21,4 +21,14 @@ test('a function belongs to its module', () => {
   expect(moduleOf('clojure:shop.core/checkout')).toBe('clojure:shop.core');
   expect(moduleOf('clojure:shop.core//')).toBe('clojure:shop.core');
   expect(moduleOf('rust:till::tax')).toBe('rust:till::tax');
+});
+
+test('nodes come back to where they were', () => {
+  const nodes = [{ id: 'go:a', kind: 'module' as const, name: 'a', lang: 'go' }];
+  const g = newGraph();
+  fill(g, { nodes, edges: [], truncated: false });
+  const before = positions(g);
+  fill(g, { nodes: [], edges: [], truncated: false });
+  fill(g, { nodes, edges: [], truncated: false }, before);
+  expect(positions(g)).toEqual(before);
 });

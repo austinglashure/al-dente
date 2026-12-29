@@ -10,6 +10,9 @@ h2 { font-size: 1.1rem; margin: 0 0 4px; overflow-wrap: anywhere; }
 h3 { font-size: 0.9rem; margin: 14px 0 4px; }
 ul { list-style: none; margin: 0; padding: 0; }
 button { background: none; border: none; padding: 2px 0; cursor: pointer; text-align: left; color: #08519c; font: inherit; overflow-wrap: anywhere; }
+button:disabled { color: #999; cursor: default; }
+.steps { margin-right: 14px; }
+.steps button { margin-right: 8px; }
 .selected button { font-weight: bold; }
 .muted { color: #666; }
 .mono { font-family: ui-monospace, monospace; font-size: 0.85rem; overflow-wrap: anywhere; }
