@@ -17,7 +17,7 @@ async function walk(page: Page) {
   await page.goto(server.url);
   await openFolders(page);
   await listed(page, 'python:py.shop.cart').click();
-  await expect(heading(page)).toHaveText('py.shop.cart');
+  await expect(heading(page)).toHaveText('py/shop/cart.py');
   await page.getByRole('button', { name: 'Show its functions' }).click();
   await listed(page, 'python:py.shop.cart/checkout').click();
   await expect(heading(page)).toHaveText('checkout');
@@ -30,7 +30,7 @@ test("the browser's back and forward undo and redo", async ({ page }) => {
   await page.goBack();
   await expect(heading(page)).toHaveText('checkout');
   await page.goBack();
-  await expect(heading(page)).toHaveText('py.shop.cart');
+  await expect(heading(page)).toHaveText('py/shop/cart.py');
   await expect(page.getByTestId('open-module')).toBeVisible();
   await page.goBack();
   await expect(page.getByTestId('open-module')).toHaveCount(0);

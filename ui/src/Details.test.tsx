@@ -23,3 +23,20 @@ test("a module's callers are modules, so there is nothing to tell apart", () => 
   const rows = show({ id: 'go:main', kind: 'module', name: 'main', lang: 'go' }, [{ id: 'go:cart', name: 'cart' }]);
   expect(rows).toEqual([['cart', undefined]]);
 });
+
+const text = (node: Selected['node']) => {
+  render(<Details d={{ node, callers: [], callees: [], source: null }} onSelect={() => undefined} onOpen={() => undefined} />);
+  const said = [...screen.getByTestId('details').querySelectorAll('h2, p')].map((e) => e.textContent);
+  cleanup();
+  return said;
+};
+
+test('a module is headed by its file, which says its name and language too', () => {
+  expect(text({ id: 'typescript:src.api', kind: 'module', name: 'src.api', lang: 'typescript', loc: { file: 'src/api.ts', line: 1 } })).toEqual(['src/api.ts']);
+  // A Go package is not one file.
+  expect(text({ id: 'go:server', kind: 'module', name: 'server', lang: 'go', loc: { file: 'server/a.go', line: 1 } })).toEqual(['server', 'server/a.go']);
+});
+
+test('a function has its name and where it is', () => {
+  expect(text({ id: 'typescript:src.api/get', kind: 'definition', name: 'get', lang: 'typescript', module: 'src.api', loc: { file: 'src/api.ts', line: 7 } })).toEqual(['get', 'src/api.ts:7']);
+});

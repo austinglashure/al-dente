@@ -160,7 +160,6 @@ export function App() {
         ) : (
           <p className="muted">Click a module or function to see its callers, callees and source. Double-click a module to see its functions.</p>
         )}
-        <p className="muted">Indexed by Leña, which matches most calls by name. Calls it has no definition for, such as library calls, are not shown.</p>
       </aside>
     </div>
   );

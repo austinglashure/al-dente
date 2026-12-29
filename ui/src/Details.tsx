@@ -37,17 +37,16 @@ function Links({ title, of, module, onSelect }: { title: string; of: Neighbor[];
  *  Example: `<Details d={selected} onSelect={select} onOpen={open} />`. */
 export function Details({ d, onSelect, onOpen }: { d: Selected; onSelect: (id: string) => void; onOpen: (id: string) => void }) {
   const { node, source } = d;
+  const file = node.loc?.file;
+  // The path says a module's name and language too, unless it is a Go package of many files.
+  const headedByFile = isModule(node) && node.lang !== 'go' && file !== undefined;
   return (
     <div data-testid="details">
-      <h2>{node.name}</h2>
-      <p className="muted">
-        {node.lang}
-        {node.module && ` · ${node.module}`}
-      </p>
-      {node.loc && (
+      <h2>{headedByFile ? file : node.name}</h2>
+      {file && !headedByFile && (
         <p className="mono">
-          {node.loc.file}
-          {!isModule(node) && `:${node.loc.line}`}
+          {file}
+          {!isModule(node) && `:${node.loc?.line}`}
         </p>
       )}
       {isModule(node) && (

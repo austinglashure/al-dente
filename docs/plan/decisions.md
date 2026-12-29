@@ -137,7 +137,7 @@ Matches Leña's manifest. Add the full license text as `LICENSE`, SPDX headers a
 - `aldente [TARGET]` (and `serve`) runs `lena index` into a store in Al Dente's cache and reads that store. Nothing is written into the repository.
 - Leña runs from its store's directory with that directory as its home, so neither the repository nor `~/.lena/lena.toml` configures it. clj-kondo then ignores the repository's `.clj-kondo` too (checked with a hook).
 - Changed files mean a full index into a fresh store, until U5 is fixed.
-- The UI has a module map, a module's functions, search, callers, callees and source. Certainty, blind spots, craters, rankings, coverage, dead code, traces and build units are gone from it. They come back as Leña can support them. One line in the UI says calls without a definition are not shown.
+- The UI has a module map, a module's functions, search, callers, callees and source. Certainty, blind spots, craters, rankings, coverage, dead code, traces and build units are gone from it. They come back as Leña can support them. A line in the UI said that calls without a definition are not shown; Austin had it removed the same day.
 - Analysis fixes go into Leña, not into Al Dente.
 
 **Amends** D13 (no staged Clojure cutover: the GUI cut over at once), D14 (gaps are not shown as blind spots in the GUI for now) and D16 (Al Dente does run `lena index`, for trusted repositories).
