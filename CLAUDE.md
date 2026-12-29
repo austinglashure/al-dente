@@ -38,6 +38,7 @@ When merging:
 
 ## Conventions
 
+- Before building a feature Austin asks for, review it, say whether it's a good idea, and wait for the answer.
 - Rust stable, edition 2024, workspace at the repo root. No `unsafe`. No `unwrap` or `expect` outside tests; use `thiserror` in libraries and `anyhow` in the binary.
 - Tests sit next to the code. Analyzer behavior is pinned with golden files under `fixtures/` (`cargo insta` snapshots). A resolution rule without a fixture is not done.
 - New detection rules go in data files under `rules/`, not in code.
