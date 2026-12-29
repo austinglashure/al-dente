@@ -2,6 +2,9 @@
 body { margin: 0; }
 .app { display: grid; grid-template-columns: minmax(0, var(--left)) minmax(200px, 1fr) minmax(0, var(--right)); height: 100vh; }
 .left, .right { overflow: auto; padding: 10px 12px; }
+/* The search box stays; the list under it scrolls, as wide as the panel. */
+.left { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
+.tree { flex: 1; min-height: 0; overflow: auto; margin: 0 -12px; padding: 0 12px 10px; }
 main { position: relative; display: flex; flex-direction: column; min-width: 0; border: solid #ddd; border-width: 0 1px; }
 nav { padding: 8px 12px; border-bottom: 1px solid #ddd; }
 /* Wider than the line it sits on, so it is easy to grab. */
@@ -31,9 +34,14 @@ button:disabled { color: #999; cursor: default; }
 li ul { padding-left: 14px; }
 /* The arrow's empty text after the slash keeps it out of the button's name. */
 .folder { color: inherit; }
-.folder::before { content: '▸' / ''; display: inline-block; width: 14px; color: #777; }
-.folder[aria-expanded='true']::before { content: '▾' / ''; }
-.selected button { font-weight: bold; }
+.opens::before { content: '▸' / ''; display: inline-block; width: 14px; color: #777; }
+.opens[aria-expanded='true']::before { content: '▾' / ''; }
+.selected { font-weight: bold; }
+/* A module's arrow is a button of its own, as wide as a folder's arrow. */
+.left li .arrow { padding: 1px 0 1px 5px; margin-right: 1px; }
+.left li .arrow + .button { margin-left: -1px; }
+.left .no-arrow > .button { margin-left: 15px; }
+.outline { padding-left: 34px; }
 /* The module of a caller or callee that is not in the one shown. */
 .elsewhere { margin-left: 4px; padding: 0 6px; border-radius: 8px; background: #eee; color: #555; font-size: 0.8rem; overflow-wrap: anywhere; }
 .muted { color: #666; }

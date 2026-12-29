@@ -43,10 +43,23 @@ export class Api {
     return env.data;
   }
 
+  private readonly kept = new Map<string, Promise<Payload>>();
+
+  /** Asks once: what is served does not change while the server runs. */
+  private once(endpoint: string, params: Params): Promise<Payload> {
+    const key = apiPath(endpoint, params);
+    const kept = this.kept.get(key);
+    if (kept) return kept;
+    const asked = this.json<Payload>(endpoint, params);
+    this.kept.set(key, asked);
+    asked.catch(() => this.kept.delete(key));
+    return asked;
+  }
+
   /** The busiest modules and the calls between them. */
-  modules = () => this.json<Payload>('graph', {});
+  modules = () => this.once('graph', {});
   /** A module's busiest functions and the calls between them. */
-  functions = (id: string) => this.json<Payload>('expand', { id });
+  functions = (id: string) => this.once('expand', { id });
   node = (id: string) => this.json<ShowResult>('node', { id });
   search = (q: string) => this.json<FindResult>('search', { q, limit: 50 });
 

@@ -24,7 +24,7 @@ const binary = process.env.ALDENTE_BIN ?? join(built, `aldente${exe}`);
 export async function openFolders(page: Page): Promise<void> {
   const list = page.getByTestId('list');
   await list.getByRole('button').first().waitFor();
-  const closed = list.locator('[aria-expanded="false"]');
+  const closed = list.locator('.folder[aria-expanded="false"]');
   while ((await closed.count()) > 0) await closed.first().click();
 }
 

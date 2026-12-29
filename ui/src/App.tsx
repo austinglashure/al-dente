@@ -7,11 +7,14 @@ import { Details, type Selected } from './Details';
 import { GraphView } from './GraphView';
 import { layout } from './layout';
 import { fill, isModule, moduleOf, newGraph, positions, type Positions } from './model';
-import { FolderRows, NodeRow } from './NodeList';
+import { FolderRows, NodeRow, type Outline } from './NodeList';
 import { Border, usePanels } from './panels';
 import { foldersOf, tree } from './tree';
 import type { GNode, Payload } from './types';
 import { openIn, selectIn, useViewHistory, type View } from './viewHistory';
+
+/** Search results are already where the reader is looking. */
+const ignore = () => undefined;
 
 /** The app. */
 export function App() {
@@ -24,8 +27,12 @@ export function App() {
   const [selected, setSelected] = useState<Selected | null>(null);
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<GNode[] | null>(null);
-  /** The open folders in the list of modules, by path. */
-  const [folders, setFolders] = useState<ReadonlySet<string>>(new Set());
+  /** The modules in the tree on the left. */
+  const [modules, setModules] = useState<Outline>({ nodes: [], truncated: false });
+  /** What is open in the tree: folders by path, modules by ID. */
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  /** The functions of modules opened so far. */
+  const [outlines, setOutlines] = useState<ReadonlyMap<string, Outline>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const fail = useCallback((e: unknown) => setError(e instanceof Error ? e.message : String(e)), []);
   // Answers can arrive out of order; only the latest request of a kind counts.
@@ -75,7 +82,7 @@ export function App() {
         if (turn !== latest.current.details) return;
         setSelected({ ...d, source });
         const above = foldersOf(d.node.loc?.file ?? '');
-        setFolders((open) => new Set([...open, ...above]));
+        setOpened((open) => new Set([...open, ...above]));
       } catch (e) {
         if (turn === latest.current.details) fail(e);
       }
@@ -83,13 +90,46 @@ export function App() {
     [api, fail],
   );
 
+  /** Lists a module's functions under it in the tree. */
+  const openModule = useCallback(
+    async (id: string) => {
+      try {
+        const outline = await api.functions(id);
+        setOutlines((all) => new Map(all).set(id, outline));
+        setOpened((open) => new Set(open).add(id));
+      } catch (e) {
+        fail(e);
+      }
+    },
+    [api, fail],
+  );
+
+  /** The selected node until the tree has scrolled to it. */
+  const scrollTo = useRef<string | null>(null);
+  const onSelectedShown = useCallback((id: string, row: Element) => {
+    const list = row.closest('.tree');
+    if (scrollTo.current !== id || !list) return;
+    scrollTo.current = null;
+    // Not `scrollIntoView`: on a phone that would scroll the page too.
+    const [at, box] = [row.getBoundingClientRect(), list.getBoundingClientRect()];
+    if (at.top < box.top || at.bottom > box.bottom) list.scrollTop += at.top - box.top - box.height / 3;
+  }, []);
+
   const show = useCallback(
     (view: View) => {
       setError(null);
+      scrollTo.current = view.selected;
+      api
+        .modules()
+        .then(setModules)
+        .catch(fail);
+      const inside = view.selected === null ? null : moduleOf(view.selected);
+      if (view.module !== null) void openModule(view.module);
+      else if (inside !== null && inside !== view.selected) void openModule(inside);
       void showCanvas(view.module);
       void showDetails(view.selected);
     },
-    [showCanvas, showDetails],
+    [api, fail, openModule, showCanvas, showDetails],
   );
   const { go, undo, redo, canUndo, canRedo, moved } = useViewHistory(show);
   const open = (id: string | null) => go((view) => openIn(view, id));
@@ -108,23 +148,27 @@ export function App() {
   };
 
   const { widths, setWidth } = usePanels();
-  const toggle = (path: string) =>
-    setFolders((open) => {
+  const toggle = (key: string) =>
+    setOpened((open) => {
       const next = new Set(open);
-      if (!next.delete(path)) next.add(path);
+      if (!next.delete(key)) next.add(key);
       return next;
     });
-  const root = useMemo(() => (module === null ? tree(shown.nodes) : null), [module, shown]);
-  const names = found ?? [...shown.nodes].sort((a, b) => a.name.localeCompare(b.name));
-  const pick = { selected: selected?.node.id ?? null, onSelect: select, onOpen: (n: GNode) => isModule(n) && open(n.id) };
+  const toggleModule = (id: string) => (opened.has(id) ? toggle(id) : void openModule(id));
+  const root = useMemo(() => tree(modules.nodes), [modules]);
+  const actions = { selected: selected?.node.id ?? null, onSelect: select, onOpen: (n: GNode) => isModule(n) && open(n.id) };
   const what = module === null ? 'modules' : 'functions';
   return (
     <div className="app" style={{ '--left': `${widths.left}px`, '--right': `${widths.right}px` } as CSSProperties}>
       <aside className="left">
         <input type="search" placeholder="Search functions and modules" aria-label="Search" value={query} onChange={(e) => search(e.target.value)} />
-        <h3>{found ? `Found (${found.length})` : `${what} (${names.length})`}</h3>
-        <ul data-testid="list">
-          {root && !found ? <FolderRows folder={root} open={folders} onToggle={toggle} {...pick} /> : names.map((n) => <NodeRow key={n.id} node={n} label={n.name} {...pick} />)}
+        <h3>{found ? `Found (${found.length})` : `modules (${modules.truncated ? 'the busiest ' : ''}${modules.nodes.length})`}</h3>
+        <ul className="tree" data-testid="list">
+          {found ? (
+            found.map((n) => <NodeRow key={n.id} node={n} label={n.name} {...actions} onSelectedShown={ignore} />)
+          ) : (
+            <FolderRows folder={root} open={opened} outlines={outlines} onToggle={toggle} onToggleModule={toggleModule} {...actions} onSelectedShown={onSelectedShown} />
+          )}
         </ul>
       </aside>
       <main>
