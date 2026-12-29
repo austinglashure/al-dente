@@ -44,6 +44,10 @@ pub const DENY_DIRS: &[&str] = &[
     "out",
 ];
 
+/// Marks a Python virtual environment, whatever the directory is called:
+/// installed packages, not the repository's code.
+const VENV_MARKER: &str = "pyvenv.cfg";
+
 /// What a kept file is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum FileKind {
@@ -53,7 +57,7 @@ pub enum FileKind {
     Dockerfile,
 }
 
-/// Source file extensions the Clojure adapter reads.
+/// Source file extensions the adapters read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum SourceExt {
     Clj,
@@ -61,6 +65,15 @@ pub enum SourceExt {
     Cljc,
     /// Babashka scripts, analyzed as Clojure.
     Bb,
+    Bash,
+    Go,
+    Java,
+    Javascript,
+    Php,
+    Python,
+    Ruby,
+    Rust,
+    Typescript,
 }
 
 impl SourceExt {
@@ -72,7 +85,24 @@ impl SourceExt {
             SourceExt::Clj | SourceExt::Bb => &[Lang::Clj],
             SourceExt::Cljs => &[Lang::Cljs],
             SourceExt::Cljc => &[Lang::Clj, Lang::Cljs],
+            SourceExt::Bash => &[Lang::Bash],
+            SourceExt::Go => &[Lang::Go],
+            SourceExt::Java => &[Lang::Java],
+            SourceExt::Javascript => &[Lang::Javascript],
+            SourceExt::Php => &[Lang::Php],
+            SourceExt::Python => &[Lang::Python],
+            SourceExt::Ruby => &[Lang::Ruby],
+            SourceExt::Rust => &[Lang::Rust],
+            SourceExt::Typescript => &[Lang::Typescript],
         }
+    }
+
+    /// Whether the Clojure adapter reads it. Clojure files must lie under a
+    /// source root of their unit; the other languages have no roots yet.
+    ///
+    /// Example: `SourceExt::Bb.is_clojure()` is `true`; `SourceExt::Go.is_clojure()` is `false`.
+    pub fn is_clojure(self) -> bool {
+        self.langs().iter().any(|l| l.family() == Lang::Clj)
     }
 }
 
@@ -123,6 +153,15 @@ pub fn classify(name: &str) -> Option<FileKind> {
         "cljs" => SourceExt::Cljs,
         "cljc" => SourceExt::Cljc,
         "bb" => SourceExt::Bb,
+        "sh" | "bash" => SourceExt::Bash,
+        "go" => SourceExt::Go,
+        "java" => SourceExt::Java,
+        "js" | "jsx" | "mjs" | "cjs" => SourceExt::Javascript,
+        "php" => SourceExt::Php,
+        "py" => SourceExt::Python,
+        "rb" => SourceExt::Ruby,
+        "rs" => SourceExt::Rust,
+        "ts" | "tsx" | "mts" | "cts" => SourceExt::Typescript,
         _ => return None,
     };
     Some(FileKind::Source(ext))
@@ -234,17 +273,19 @@ fn builder(root: &Path, skipped: Arc<Mutex<Vec<Diagnostic>>>) -> WalkBuilder {
     b.filter_entry(move |entry| {
         let is_dir = entry.file_type().is_some_and(|t| t.is_dir());
         let name = entry.file_name().to_string_lossy();
-        if !is_dir || !DENY_DIRS.contains(&name.as_ref()) {
+        let why = if !is_dir {
             return true;
-        }
+        } else if DENY_DIRS.contains(&name.as_ref()) {
+            "deny-listed directory, not entered"
+        } else if entry.depth() > 0 && entry.path().join(VENV_MARKER).is_file() {
+            "Python virtual environment, not entered"
+        } else {
+            return true;
+        };
         if name != ".git"
             && let (Some(path), Ok(mut list)) = (relative(&root, entry.path()).ok(), skipped.lock())
         {
-            list.push(Diagnostic::new(
-                Some(path),
-                DiagnosticCode::SkippedDir,
-                "deny-listed directory, not entered",
-            ));
+            list.push(Diagnostic::new(Some(path), DiagnosticCode::SkippedDir, why));
         }
         false
     });
@@ -452,6 +493,24 @@ mod tests {
         let mut sorted = names.clone();
         sorted.sort_unstable();
         assert_eq!(names, sorted);
+    }
+
+    #[test]
+    fn a_virtual_environment_is_skipped_by_its_marker_not_its_name() {
+        let root = std::env::temp_dir().join(format!("aldente-walk-venv-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for dir in ["env/lib", "venv"] {
+            std::fs::create_dir_all(root.join(dir)).unwrap();
+        }
+        std::fs::write(root.join("env/pyvenv.cfg"), "").unwrap();
+        std::fs::write(root.join("env/lib/a.py"), "").unwrap();
+        std::fs::write(root.join("venv/b.py"), "").unwrap();
+        let root = root.canonicalize().unwrap();
+        let w = walk(&root, &Limits::default());
+        let paths: Vec<&str> = w.files.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(paths, ["venv/b.py"]);
+        assert_eq!(w.diagnostics[0].code, DiagnosticCode::SkippedDir);
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

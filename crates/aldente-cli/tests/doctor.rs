@@ -56,6 +56,8 @@ fn doctor(name: &str, stubs: &[(&str, &str)], args: &[&str]) -> Output {
         .arg("doctor")
         .args(args)
         .env("PATH", &bin)
+        // Adapters are also looked for in the home directory.
+        .env("HOME", &dir)
         .env("XDG_CACHE_HOME", dir.join("cache"))
         .output()
         .expect("aldente binary should start")
@@ -101,6 +103,29 @@ fn found_and_new_enough_tools_pass() {
     );
     assert_eq!(env["data"]["cache"]["writable"], true);
     assert_eq!(env["data"]["platform"]["os"], std::env::consts::OS);
+}
+
+#[test]
+fn leña_adapters_are_listed_and_optional() {
+    let go = ("lena-adapter-go", "lena-adapter-go 0.3.0");
+    let old = ("lena-adapter-rust", "lena-adapter-rust 0.2.0");
+    let output = doctor("adapters", &[GIT_OK, KONDO_OK, go, old], &["--json"]);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let env = stdout_json(&output);
+    let seen: Vec<(&str, &str)> = env["data"]["adapters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| (a["name"].as_str().unwrap(), a["status"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("lena-adapter-go", "ok"),
+            ("lena-adapter-rust", "too-old"),
+            ("lena-adapter-treesitter", "missing"),
+        ]
+    );
 }
 
 #[test]

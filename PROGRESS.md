@@ -75,11 +75,11 @@ Update at the end of every session: tick finished work packages, add a dated not
 - [x] WPL.3 Scale check (at the test standard, D15: only write memory misses, 5.5 GB against 4 GB)
 - [x] WPL.4 Adapter safety audit
 - [x] WPL.4b Upgrade to Leña 0.3.0 and MesoDB 0.4.1
-- [ ] WPL.5 Bridge crate
-- [ ] WPL.6 Clojure facts into the Leña store
-- [ ] WPL.7 Store cutover (hold lifted, D16)
-- [ ] WPL.8 Indexing through Leña (full indexing needs nothing; incremental needs the U5 fix)
-- [ ] WPL.9 Languages in the explorer
+- [x] WPL.5 Bridge crate (reads the adapters' output, not a store they wrote; see the 2026-12-29 note)
+- [x] WPL.6 Clojure facts into the Leña store
+- [x] WPL.7 Store cutover (hold lifted, D16)
+- [ ] WPL.8 Indexing through Leña (full indexing and `doctor` done; incremental needs the U5 fix)
+- [ ] WPL.9 Languages in the explorer (built; waiting for Austin to try it)
 - [ ] WPL.10 Remove the SQLite path (Austin approves)
 - [ ] WPL.11 Milestone ML
 - [ ] WPL.12 Parity harness (needs C2–C4)
@@ -187,6 +187,13 @@ Leña enhancements (D14; Austin; not blocking; definitions in `13-lena-integrati
 
 (Newest first. `YYYY-MM-DD WPx.y: note`.)
 
+- 2026-12-29 WPL.5, WPL.7, WPL.8 (full indexing), WPL.9 (branch `feat/lena-languages`, from `feat/lena-store`, not merged): **nine more languages through Leña's adapters** (Bash, Go, Java, JavaScript, PHP, Python, Ruby, Rust, TypeScript). `aldente-lena`: `adapter.rs` runs a program, `facts.rs` reads its output, `map.rs` maps it. Fixture `fixtures/poly-mini` replays recorded output (`record.sh`), so CI needs no adapter.
+  - **For Austin to confirm:** the adapters' output is mapped directly instead of going through `lena-core`'s ingest, which would add a second store write (about 45 s and 4 GB at the test standard).
+  - **Chosen:** adapters run once per language over the whole repository (`RepoAdapter`), because they match names across units. Every call is `possible`, `name-match`. IDs use `javasrc` for Java (`java:` is reserved). Adapters are found on `PATH`, then `~/.lena/bin`; a hash of each program is in the snapshot key. New category `limited-analysis` holds per-language limits. Python virtual environments are skipped by `pyvenv.cfg`.
+  - **Surprise:** Tree-sitter's adapter points an ambiguous call at an entity it never defines: 48% of calls in Python's standard library. We keep them under `(ambiguous)` or `(unresolved)`. E3 would help most.
+  - **Fixed in the store:** a transaction over 64 MiB failed; batches are now capped at 16 MiB of text.
+  - **Measured** on Python's standard library (1,852 files, 74,824 symbols, 213,959 call edges; 4 cores, low priority): 101 s, **5.4 GB peak** (D16 accepted about 4 GB); reopening takes 1.8 s.
+  - **Known gaps:** dead-code findings over-report in these languages (calls outside functions are not recorded, no entry points or tests are recognized); `package.json`, `Cargo.toml` and the like make no units, so everything lands in the nearest Clojure unit or `.`; the acceptance runner still runs Clojure only.
 - 2026-12-28 WPL.6/WPL.7 (branch `wpl7-lena-store`, not merged): **the Leña store is the default snapshot format** (`snapshots/<hex>.lena/`: `meta.json`, `store/`, `results/`); `ALDENTE_STORE=sqlite` selects the old one until WPL.10. clj-mini, clj-rules and hostile round-trip exactly through both. Node and edge details are JSON packed 200 to a value. At the test standard (one run): write 47.7 s, 2.7 GB peak; load 0.8 s, 0.7 GB peak; store 785 MB. All 505 Rust tests, clippy and `cargo deny` pass. **Not done:** WPL.5 (reading stores made by Leña's Go, Rust and TypeScript adapters; the hostile `lena.toml` test), Playwright on this store, and squaring the packing with the mapping table in `13-lena-integration.md`: Leña's own queries cannot see locations, signatures or certainty, and edges that are not calls also use `:call/caller` and `:call/callee`, told apart only by `:aldente/edge-kind`.
 - 2026-12-28 WPL: **Leña 0.3.0 re-analyzed** (`~/lena` at b7498c5; checked by running it in scratch copies). U1, U3, U4, U7 and U10 are done. U5 exists but has a bug: editing, moving or deleting a file drops the `:call/callee` of calls in unchanged files, so callers vanish without a word. S1 and S2 (code execution in `lena index`) still reproduce, and the Clojure adapter still obeys the project's `.clj-kondo/config.edn`. Store at the test standard on MesoDB 0.4.1: peak write memory 3.9 and 4.3 GB over two runs (was 5.5), write 43 to 56 s (was 12), load 3.2 s (was 3.4). Austin accepted the re-plan and deferred the security items (**D16**).
 - 2026-12-23 WP5.6/WP5.7 (Austin): **the 30-minute M5 session on his own repository is done.** He dogfoods as he goes: asks for a change, then checks it on that repository. The WP5.7 checklist is the friction list. More changes are coming, so both stay open; ask him which of them block M5.

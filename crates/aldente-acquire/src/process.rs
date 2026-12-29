@@ -28,6 +28,8 @@ pub enum RunError {
     Timeout(Duration),
     #[error("could not wait for the process: {0}")]
     Wait(#[source] std::io::Error),
+    #[error("printed more than {0} bytes")]
+    TooMuchOutput(u64),
 }
 
 /// How often a running child is polled for exit.
@@ -55,7 +57,19 @@ pub fn run_captured(
 ///
 /// Example: `run_command(git_command, Duration::from_secs(600))` gives the
 /// captured output of a `git fetch`.
-pub fn run_command(mut command: Command, timeout: Duration) -> Result<Captured, RunError> {
+pub fn run_command(command: Command, timeout: Duration) -> Result<Captured, RunError> {
+    run_command_limited(command, timeout, u64::MAX)
+}
+
+/// [`run_command`], giving up once stdout or stderr passes `max_bytes`: the
+/// pipe closes, which ends a child that keeps writing, or the timeout does.
+///
+/// Example: `yes` with a limit of 1000 gives `Err(RunError::TooMuchOutput(1000))`.
+pub fn run_command_limited(
+    mut command: Command,
+    timeout: Duration,
+    max_bytes: u64,
+) -> Result<Captured, RunError> {
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -63,13 +77,18 @@ pub fn run_command(mut command: Command, timeout: Duration) -> Result<Captured, 
         .spawn()
         .map_err(RunError::Spawn)?;
     // Drain both pipes on threads so a chatty child cannot block on a full pipe.
-    let stdout = drain(child.stdout.take());
-    let stderr = drain(child.stderr.take());
+    let limit = max_bytes.saturating_add(1);
+    let stdout = drain(child.stdout.take().map(|p| p.take(limit)));
+    let stderr = drain(child.stderr.take().map(|p| p.take(limit)));
     let status = wait_with_timeout(&mut child, timeout)?;
+    let (stdout, stderr) = (join(stdout), join(stderr));
+    if stdout.len().max(stderr.len()) as u64 > max_bytes {
+        return Err(RunError::TooMuchOutput(max_bytes));
+    }
     Ok(Captured {
         status,
-        stdout: collect(stdout),
-        stderr: collect(stderr),
+        stdout: String::from_utf8_lossy(&stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&stderr).into_owned(),
     })
 }
 
@@ -143,14 +162,20 @@ fn drain<R: Read + Send + 'static>(pipe: Option<R>) -> Option<JoinHandle<Vec<u8>
     })
 }
 
+/// Joins a [`drain`] thread and returns its bytes.
+///
+/// Example: a thread that read `b"hi\n"` gives those three bytes.
+fn join(handle: Option<JoinHandle<Vec<u8>>>) -> Vec<u8> {
+    handle
+        .map(|h| h.join().unwrap_or_default())
+        .unwrap_or_default()
+}
+
 /// Joins a [`drain`] thread and decodes its bytes.
 ///
 /// Example: a thread that read `b"hi\n"` gives `"hi\n"`.
 fn collect(handle: Option<JoinHandle<Vec<u8>>>) -> String {
-    let bytes = handle
-        .map(|h| h.join().unwrap_or_default())
-        .unwrap_or_default();
-    String::from_utf8_lossy(&bytes).into_owned()
+    String::from_utf8_lossy(&join(handle)).into_owned()
 }
 
 #[cfg(all(test, unix))]
@@ -162,6 +187,15 @@ mod tests {
         let out = run_captured(Path::new("/bin/echo"), &["hi"], Duration::from_secs(5)).unwrap();
         assert!(out.status.success());
         assert_eq!(out.stdout, "hi\n");
+    }
+
+    #[test]
+    fn stops_a_process_that_prints_too_much() {
+        let started = Instant::now();
+        let err =
+            run_command_limited(Command::new("yes"), Duration::from_secs(5), 1000).unwrap_err();
+        assert!(matches!(err, RunError::TooMuchOutput(1000)), "{err}");
+        assert!(started.elapsed() < Duration::from_secs(3));
     }
 
     #[test]

@@ -1,8 +1,12 @@
 //! The bridge to Leña's graph store (D13, `13-lena-integration.md`).
 //!
-//! WPL.2 holds only a probe that proves the crates link and work in this
-//! workspace; the bridge proper is WPL.5.
+//! [`adapter`] runs Leña's language adapters, [`facts`] reads what they print,
+//! [`map`] turns that into Al Dente's nodes and edges, and [`store`] keeps the
+//! finished graph. The probe proves the crates link and work.
 
+pub mod adapter;
+pub mod facts;
+pub mod map;
 pub mod store;
 
 use std::path::Path;

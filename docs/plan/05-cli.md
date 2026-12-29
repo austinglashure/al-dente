@@ -39,7 +39,7 @@ Binary name: `aldente`. The CLI is the primary interface; the GUI and the Emacs 
 | `aldente graph [--level unit\|namespace\|symbol] [--focus <id> --depth N] [--direction out\|in\|both]` | Emits a graph or a neighborhood. Refuses a whole-repository symbol graph above the payload cap unless `--limit 0`. |
 | `aldente units` | Lists units, their languages, source roots, service flag. |
 | `aldente blindspots [--category …]` | Lists everything the analyzer could not see through. |
-| `aldente doctor` | Checks `git`, `clj-kondo` (and versions), cache directory, platform quirks. |
+| `aldente doctor` | Checks `git`, `clj-kondo` and Leña's optional language adapters (and versions), cache directory, platform quirks. |
 | `aldente cache ls\|gc\|clear` | Manages snapshots and remote clones. |
 | `aldente schema [name]` | Prints JSON Schemas for the envelope and every `data` shape. |
 

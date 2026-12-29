@@ -16,5 +16,9 @@ insta.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
+[dev-dependencies]
+aldente-adapter.workspace = true
+aldente-lena.workspace = true
+
 [lints]
 workspace = true

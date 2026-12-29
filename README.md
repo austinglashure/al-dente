@@ -1,6 +1,6 @@
 # Al Dente
 
-Al Dente is a static analyzer that turns a git repository into an explorable graph of namespaces, symbols and calls. Every edge carries a certainty and a reason, and anything the analyzer cannot see through is shown as a blind spot. It runs entirely on your machine, has a CLI (every command supports `--json`) and a local web GUI, and never executes the code it analyzes. Clojure and ClojureScript come first; Python and TypeScript follow.
+Al Dente is a static analyzer that turns a git repository into an explorable graph of namespaces, symbols and calls. Every edge carries a certainty and a reason, and anything the analyzer cannot see through is shown as a blind spot. It runs entirely on your machine, has a CLI (every command supports `--json`) and a local web GUI, and never executes the code it analyzes. Clojure and ClojureScript come first; Bash, Go, Java, JavaScript, PHP, Python, Ruby, Rust and TypeScript are read through Leña's adapters, with calls matched by name.
 
 ## Status
 
@@ -12,7 +12,7 @@ One-time setup: install Rust with [rustup](https://rustup.rs). The pinned toolch
 
 ```sh
 cargo run -- --version
-cargo run -- doctor              # checks git, clj-kondo and the cache directory
+cargo run -- doctor              # checks git, clj-kondo, Leña's adapters and the cache directory
 cargo run -- units PATH|URL      # build units and source roots of a repository (URLs are cloned safely)
 cargo run -- analyze PATH|URL    # build (or reuse) the snapshot and print counts
 cargo run -- show charge! PATH    # a symbol with its callers and callees
@@ -25,6 +25,15 @@ cargo run -- schema envelope     # JSON Schema of the output envelope
 Command reference: `docs/cli.md`.
 
 Analysis needs `git` (2.30+) and `clj-kondo` (2026.10.26+) on `PATH`; `aldente doctor` checks both.
+
+Other languages need Leña's adapters (0.3.0+) on `PATH` or in `~/.lena/bin`. Without one, its languages are reported as not analyzed and the rest still works. From a Leña checkout:
+
+```sh
+mkdir -p ~/.lena/bin
+cargo build --release -p lena-adapter-treesitter -p lena-adapter-rust
+cp target/release/lena-adapter-treesitter target/release/lena-adapter-rust ~/.lena/bin/
+(cd lena-adapter-go && go build -o ~/.lena/bin/lena-adapter-go ./src)   # may download the Go toolchain it asks for
+```
 
 ## Test
 
@@ -71,7 +80,7 @@ Golden files live under `fixtures/<name>/golden/`. After an intended change, rev
 | `crates/aldente-adapter` | the `Adapter` trait and fact types |
 | `crates/aldente-clj` | Clojure and ClojureScript adapter |
 | `crates/aldente-graph` | graph build, SQLite snapshot, in-memory graph |
-| `crates/aldente-lena` | bridge to Leña's graph store (D13; probe and a first store mapping so far) |
+| `crates/aldente-lena` | bridge to Leña's graph store (D13): runs its language adapters, maps their facts, keeps the finished graph |
 | `crates/aldente-analysis` | crater, measures, coverage, vetting and more |
 | `crates/aldente-rules` | loader for detection catalogs in `rules/` |
 | `crates/aldente-server` | local HTTP API and embedded UI |

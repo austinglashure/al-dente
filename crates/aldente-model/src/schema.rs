@@ -162,6 +162,7 @@ mod tests {
                 detail: None,
                 hint: Some("upgrade git".into()),
             }],
+            adapters: Vec::new(),
             cache: CacheCheck {
                 path: None,
                 writable: false,

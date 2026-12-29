@@ -42,7 +42,7 @@ pub fn analyze_fixture(fixture: &Path) -> Analyzed {
         .unwrap_or_else(|| PathBuf::from("clj-kondo"));
     let empty = std::env::temp_dir().join(format!("aldente-testkit-kondo-{}", std::process::id()));
     let adapter = CljAdapter::new(Kondo::new(kondo, empty));
-    match analyze(&root, false, &[&adapter]) {
+    match analyze(&root, false, &[&adapter], &[]) {
         Ok(analyzed) => analyzed,
         Err(e) => panic!("pipeline failed on {}: {e}", fixture.display()),
     }

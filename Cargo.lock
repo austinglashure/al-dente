@@ -142,7 +142,11 @@ dependencies = [
 name = "aldente-lena"
 version = "0.1.0"
 dependencies = [
+ "aldente-acquire",
+ "aldente-adapter",
  "aldente-model",
+ "blake3",
+ "insta",
  "lena-core",
  "lena-protocol",
  "mesodb-core",
@@ -197,8 +201,10 @@ name = "aldente-testkit"
 version = "0.1.0"
 dependencies = [
  "aldente-acquire",
+ "aldente-adapter",
  "aldente-clj",
  "aldente-graph",
+ "aldente-lena",
  "aldente-model",
  "insta",
  "serde",

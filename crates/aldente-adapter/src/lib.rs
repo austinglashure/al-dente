@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use aldente_model::{BlindSpot, Diagnostic, Edge, Node, RepoPath, UnitInfo};
+use aldente_model::{BlindSpot, Diagnostic, Edge, Lang, Node, RepoPath, UnitInfo};
 use thiserror::Error;
 
 /// Facts an adapter found in one unit.
@@ -94,6 +94,46 @@ pub trait Adapter: Send + Sync {
     /// Example: the Clojure adapter on clj-mini's unit returns symbols such
     /// as `clj:.//shop.core/checkout` and their edges.
     fn analyze(&self, unit: &UnitInfo, ctx: AnalyzeCtx<'_>) -> Result<FactBatch, AdapterError>;
+}
+
+/// One file of a [`RepoCtx`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepoFile {
+    pub path: RepoPath,
+    /// Directory of the unit that owns it.
+    pub unit: RepoPath,
+    /// blake3 hex of the content.
+    pub hash: String,
+}
+
+/// What a [`RepoAdapter`] may read: every file of its language, already
+/// walked with the safety rules, sorted by path.
+#[derive(Debug, Clone, Copy)]
+pub struct RepoCtx<'a> {
+    /// Canonical repository root.
+    pub root: &'a Path,
+    pub files: &'a [RepoFile],
+}
+
+/// An adapter that reads one language across the whole repository at once,
+/// because it matches names between units (Leña's adapters).
+pub trait RepoAdapter: Send + Sync {
+    /// Short identifier, e.g. `lena-python`.
+    ///
+    /// Example: Leña's Go adapter returns `"lena-go"`.
+    fn id(&self) -> &str;
+
+    /// The language it reads.
+    ///
+    /// Example: Leña's Go adapter returns `Lang::Go`.
+    fn lang(&self) -> Lang;
+
+    /// Analyzes every file of the language. A missing tool is an error like
+    /// any other: the pipeline reports it and the rest of the graph stands.
+    ///
+    /// Example: two Python files in different units give one batch whose
+    /// nodes carry their own file's unit.
+    fn analyze(&self, ctx: RepoCtx<'_>) -> Result<FactBatch, AdapterError>;
 }
 
 #[cfg(test)]

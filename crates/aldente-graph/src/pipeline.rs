@@ -1,14 +1,19 @@
 //! The full static pipeline for a local root: walk, discover units, run the
-//! adapters that claim each unit, build the graph.
+//! adapters that claim each unit and those that read a language across the
+//! whole repository, build the graph.
 
 use std::path::Path;
 
 use aldente_acquire::key::{KeyInputs, snapshot_key};
 use aldente_acquire::units::{Discovery, discover};
 use aldente_acquire::walk::{Limits, walk};
-use aldente_adapter::{Adapter, AdapterError, AnalyzeCtx, FactBatch};
+use aldente_adapter::{
+    Adapter, AdapterError, AnalyzeCtx, FactBatch, RepoAdapter, RepoCtx, RepoFile,
+};
 use aldente_model::timing::Timings;
-use aldente_model::{BlindSpot, BlindSpotCategory, Diagnostic, DiagnosticCode, RepoPath, Site};
+use aldente_model::{
+    BlindSpot, BlindSpotCategory, Diagnostic, DiagnosticCode, Lang, RepoPath, Site,
+};
 use rayon::prelude::*;
 
 use crate::build::{Graph, build_timed};
@@ -69,17 +74,27 @@ pub struct Analyzed {
 /// Runs the pipeline on `root` (canonical). A missing tool stops it
 /// (`AdapterError::ToolMissing`); any other adapter failure is recorded as an
 /// `analyzer-failed` diagnostic plus an `unparsed-file` blind spot per file
-/// of that unit, and the other units continue.
+/// of that unit, and the other units continue. A repository adapter that
+/// cannot run, tool missing or not, is one diagnostic and one blind spot for
+/// its language.
 ///
-/// Example: `analyze(clj_mini, false, &[&clj])` gives a graph with
+/// Example: `analyze(clj_mini, false, &[&clj], &[])` gives a graph with
 /// `clj:.//shop.core/checkout`.
 pub fn analyze(
     root: &Path,
     git: bool,
     adapters: &[&dyn Adapter],
+    repo_adapters: &[&dyn RepoAdapter],
 ) -> Result<Analyzed, AdapterError> {
     let discovery = discover(root, git, walk(root, &Limits::default()));
-    analyze_discovered(root, discovery, adapters, &mut Timings::default(), &Silent)
+    analyze_discovered(
+        root,
+        discovery,
+        adapters,
+        repo_adapters,
+        &mut Timings::default(),
+        &Silent,
+    )
 }
 
 /// Runs the adapters over an existing discovery and builds the graph,
@@ -90,6 +105,7 @@ fn analyze_discovered(
     root: &Path,
     discovery: Discovery,
     adapters: &[&dyn Adapter],
+    repo_adapters: &[&dyn RepoAdapter],
     timings: &mut Timings,
     progress: &dyn Progress,
 ) -> Result<Analyzed, AdapterError> {
@@ -100,7 +116,7 @@ fn analyze_discovered(
         let files: Vec<RepoPath> = discovery
             .analyzed
             .iter()
-            .filter(|f| f.unit == unit.dir)
+            .filter(|f| f.unit == unit.dir && f.ext.is_clojure())
             .map(|f| f.path.clone())
             .collect();
         if files.is_empty() {
@@ -110,38 +126,65 @@ fn analyze_discovered(
             jobs.push((unit, *adapter, files.clone()));
         }
     }
-    let started = std::time::Instant::now();
-    progress.step(Step::Analyzing { jobs: jobs.len() });
-    let done = std::sync::atomic::AtomicUsize::new(0);
-    let total = jobs.len();
-    let results: Vec<Result<FactBatch, AdapterError>> = jobs
-        .par_iter()
-        .map(|(unit, adapter, files)| {
-            let name = unit.dir.as_str();
-            let stage = |stage: &str| {
-                progress.step(Step::UnitStage {
-                    unit: name,
-                    files: files.len(),
-                    stage,
-                })
-            };
-            let result = adapter.analyze(
-                unit,
-                AnalyzeCtx {
-                    root,
-                    files,
-                    stage: &stage,
-                },
-            );
-            let done = done.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-            progress.step(Step::UnitDone {
-                unit: name,
-                done,
-                total,
-            });
-            result
-        })
+    let repo_jobs: Vec<(&dyn RepoAdapter, Vec<RepoFile>)> = repo_adapters
+        .iter()
+        .map(|a| (*a, files_of(&discovery, a.lang())))
+        .filter(|(_, files)| !files.is_empty())
         .collect();
+    let started = std::time::Instant::now();
+    let total = jobs.len() + repo_jobs.len();
+    progress.step(Step::Analyzing { jobs: total });
+    let done = std::sync::atomic::AtomicUsize::new(0);
+    let run_units = || -> Vec<Result<FactBatch, AdapterError>> {
+        jobs.par_iter()
+            .map(|(unit, adapter, files)| {
+                let name = unit.dir.as_str();
+                let stage = |stage: &str| {
+                    progress.step(Step::UnitStage {
+                        unit: name,
+                        files: files.len(),
+                        stage,
+                    })
+                };
+                let result = adapter.analyze(
+                    unit,
+                    AnalyzeCtx {
+                        root,
+                        files,
+                        stage: &stage,
+                    },
+                );
+                let done = done.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+                progress.step(Step::UnitDone {
+                    unit: name,
+                    done,
+                    total,
+                });
+                result
+            })
+            .collect()
+    };
+    let run_repo = || -> Vec<Result<FactBatch, AdapterError>> {
+        repo_jobs
+            .par_iter()
+            .map(|(adapter, files)| {
+                progress.step(Step::UnitStage {
+                    unit: ".",
+                    files: files.len(),
+                    stage: adapter.id(),
+                });
+                let result = adapter.analyze(RepoCtx { root, files });
+                let done = done.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+                progress.step(Step::UnitDone {
+                    unit: adapter.id(),
+                    done,
+                    total,
+                });
+                result
+            })
+            .collect()
+    };
+    let (results, repo_results) = rayon::join(run_units, run_repo);
     timings.detail("units (in parallel, wall clock)", started.elapsed());
     let mut batches = Vec::new();
     for ((unit, adapter, files), result) in jobs.iter().zip(results) {
@@ -157,6 +200,15 @@ fn analyze_discovered(
             Err(AdapterError::Failed(message)) => {
                 batches.push(failed(&unit.dir, files, adapter.id(), &message))
             }
+        }
+    }
+    for ((adapter, files), result) in repo_jobs.iter().zip(repo_results) {
+        match result {
+            Ok(mut batch) => {
+                timings.merge("repo", std::mem::take(&mut batch.timings));
+                batches.push(batch);
+            }
+            Err(e) => batches.push(language_failed(adapter.lang(), files.len(), &e.to_string())),
         }
     }
     let started = std::time::Instant::now();
@@ -209,6 +261,7 @@ pub fn analyze_cached(
     root: &Path,
     git: bool,
     adapters: &[&dyn Adapter],
+    repo_adapters: &[&dyn RepoAdapter],
     ctx: &CacheContext<'_>,
     progress: &dyn Progress,
 ) -> Result<Outcome, AdapterError> {
@@ -242,7 +295,14 @@ pub fn analyze_cached(
         .iter()
         .map(|f| (f.path.clone(), f.hash.clone()))
         .collect();
-    let analyzed = analyze_discovered(root, discovery, adapters, &mut timings, progress)?;
+    let analyzed = analyze_discovered(
+        root,
+        discovery,
+        adapters,
+        repo_adapters,
+        &mut timings,
+        progress,
+    )?;
     let snap = Snapshot {
         key,
         repo: ctx.repo.clone(),
@@ -264,6 +324,45 @@ pub fn analyze_cached(
         store_error,
         timings,
     })
+}
+
+/// Every file of one language with its unit, in path order.
+///
+/// Example: `files_of(&discovery, Lang::Go)` is empty for a Clojure repository.
+fn files_of(discovery: &Discovery, lang: Lang) -> Vec<RepoFile> {
+    discovery
+        .analyzed
+        .iter()
+        .filter(|f| f.ext.langs().contains(&lang))
+        .map(|f| RepoFile {
+            path: f.path.clone(),
+            unit: f.unit.clone(),
+            hash: f.hash.clone(),
+        })
+        .collect()
+}
+
+/// The facts for a language nothing could read: one diagnostic and one blind
+/// spot, both saying how many files are missing from the graph.
+///
+/// Example: `language_failed(Lang::Go, 3, "lena-adapter-go is missing: …")`
+/// says "3 go files not analyzed: lena-adapter-go is missing: …".
+fn language_failed(lang: Lang, files: usize, why: &str) -> FactBatch {
+    let message = format!("{files} {} files not analyzed: {why}", lang.as_str());
+    FactBatch {
+        diagnostics: vec![Diagnostic::new(
+            None,
+            DiagnosticCode::AnalyzerFailed,
+            message.clone(),
+        )],
+        blindspots: vec![BlindSpot {
+            category: BlindSpotCategory::UnparsedFile,
+            node: None,
+            site: None,
+            message,
+        }],
+        ..FactBatch::default()
+    }
 }
 
 /// The facts for a unit whose adapter failed: a diagnostic and one
@@ -353,12 +452,12 @@ mod tests {
         let (root, snaps) = (dir.join("repo"), dir.join("snapshots"));
         let counter = Counting(AtomicUsize::new(0));
         let first =
-            analyze_cached(&root, false, &[&counter], &ctx(&snaps, false), &Silent).unwrap();
+            analyze_cached(&root, false, &[&counter], &[], &ctx(&snaps, false), &Silent).unwrap();
         assert!(!first.cached);
         assert_eq!(first.store_error, None);
         let started = std::time::Instant::now();
         let second =
-            analyze_cached(&root, false, &[&counter], &ctx(&snaps, false), &Silent).unwrap();
+            analyze_cached(&root, false, &[&counter], &[], &ctx(&snaps, false), &Silent).unwrap();
         assert!(second.cached);
         assert!(started.elapsed() < std::time::Duration::from_secs(1));
         assert_eq!(
@@ -375,10 +474,10 @@ mod tests {
         let (root, snaps) = (dir.join("repo"), dir.join("snapshots"));
         let counter = Counting(AtomicUsize::new(0));
         let first =
-            analyze_cached(&root, false, &[&counter], &ctx(&snaps, false), &Silent).unwrap();
+            analyze_cached(&root, false, &[&counter], &[], &ctx(&snaps, false), &Silent).unwrap();
         std::fs::write(root.join("src/a.clj"), "(ns a) (defn f [])").unwrap();
         let second =
-            analyze_cached(&root, false, &[&counter], &ctx(&snaps, false), &Silent).unwrap();
+            analyze_cached(&root, false, &[&counter], &[], &ctx(&snaps, false), &Silent).unwrap();
         assert_ne!(first.snapshot.key, second.snapshot.key);
         assert!(!second.cached);
         assert_eq!(counter.0.load(Ordering::SeqCst), 2);
@@ -390,9 +489,9 @@ mod tests {
         let (root, snaps) = (dir.join("repo"), dir.join("snapshots"));
         let counter = Counting(AtomicUsize::new(0));
         let first =
-            analyze_cached(&root, false, &[&counter], &ctx(&snaps, false), &Silent).unwrap();
+            analyze_cached(&root, false, &[&counter], &[], &ctx(&snaps, false), &Silent).unwrap();
         assert!(
-            !analyze_cached(&root, false, &[&counter], &ctx(&snaps, true), &Silent)
+            !analyze_cached(&root, false, &[&counter], &[], &ctx(&snaps, true), &Silent)
                 .unwrap()
                 .cached
         );
@@ -402,11 +501,11 @@ mod tests {
         assert_ne!(old, meta);
         std::fs::write(path.join("meta.json"), old).unwrap();
         let rebuilt =
-            analyze_cached(&root, false, &[&counter], &ctx(&snaps, false), &Silent).unwrap();
+            analyze_cached(&root, false, &[&counter], &[], &ctx(&snaps, false), &Silent).unwrap();
         assert!(!rebuilt.cached, "an older schema is ignored and rebuilt");
         assert_eq!(counter.0.load(Ordering::SeqCst), 3);
         assert!(
-            analyze_cached(&root, false, &[&counter], &ctx(&snaps, false), &Silent)
+            analyze_cached(&root, false, &[&counter], &[], &ctx(&snaps, false), &Silent)
                 .unwrap()
                 .cached,
             "and the rebuild is cached"
@@ -439,7 +538,7 @@ mod tests {
         let (root, snaps) = (dir.join("repo"), dir.join("snapshots"));
         let counter = Counting(AtomicUsize::new(0));
         let rec = Recorder::default();
-        analyze_cached(&root, false, &[&counter], &ctx(&snaps, false), &rec).unwrap();
+        analyze_cached(&root, false, &[&counter], &[], &ctx(&snaps, false), &rec).unwrap();
         let steps = rec.0.lock().unwrap().clone();
         assert_eq!(
             steps,
@@ -453,7 +552,7 @@ mod tests {
             ]
         );
         let rec = Recorder::default();
-        analyze_cached(&root, false, &[&counter], &ctx(&snaps, false), &rec).unwrap();
+        analyze_cached(&root, false, &[&counter], &[], &ctx(&snaps, false), &rec).unwrap();
         assert_eq!(
             rec.0.lock().unwrap().as_slice(),
             ["walking", "discovered 1 1", "hit"]
@@ -482,7 +581,8 @@ mod tests {
                 .filter(|l| l.starts_with(aldente_model::timing::DETAIL))
                 .collect()
         };
-        let cold = analyze_cached(&root, false, &[&counter], &ctx(&snaps, false), &Silent).unwrap();
+        let cold =
+            analyze_cached(&root, false, &[&counter], &[], &ctx(&snaps, false), &Silent).unwrap();
         assert_eq!(
             labels(&cold),
             [
@@ -503,7 +603,8 @@ mod tests {
         ] {
             assert!(d.iter().any(|l| l == want), "{want} in {d:?}");
         }
-        let hit = analyze_cached(&root, false, &[&counter], &ctx(&snaps, false), &Silent).unwrap();
+        let hit =
+            analyze_cached(&root, false, &[&counter], &[], &ctx(&snaps, false), &Silent).unwrap();
         assert_eq!(labels(&hit), ["walk", "discover", "key", "snapshot-lookup"]);
     }
 
@@ -532,6 +633,89 @@ mod tests {
         }
     }
 
+    /// Reads Python; records what it was given, or fails.
+    struct Py(std::sync::Mutex<Vec<String>>, bool);
+
+    impl RepoAdapter for Py {
+        fn id(&self) -> &str {
+            "py"
+        }
+        fn lang(&self) -> Lang {
+            Lang::Python
+        }
+        fn analyze(&self, ctx: RepoCtx<'_>) -> Result<FactBatch, AdapterError> {
+            if self.1 {
+                return Err(AdapterError::ToolMissing {
+                    tool: "py-tool".into(),
+                    hint: "install it".into(),
+                });
+            }
+            let seen = ctx
+                .files
+                .iter()
+                .map(|f| format!("{} in {}", f.path, f.unit));
+            self.0.lock().unwrap().extend(seen);
+            Ok(FactBatch::default())
+        }
+    }
+
+    fn mixed(name: &str) -> std::path::PathBuf {
+        let root = scratch(name).join("repo");
+        std::fs::create_dir_all(root.join("svc/scripts")).unwrap();
+        std::fs::write(root.join("svc/deps.edn"), "{}").unwrap();
+        std::fs::write(root.join("svc/scripts/b.py"), "x = 1").unwrap();
+        std::fs::write(root.join("a.py"), "x = 1").unwrap();
+        root
+    }
+
+    #[test]
+    fn a_repo_adapter_sees_its_language_across_units_and_clojure_adapters_do_not() {
+        struct Files(std::sync::Mutex<Vec<String>>);
+        impl Adapter for Files {
+            fn id(&self) -> &'static str {
+                "files"
+            }
+            fn claims(&self, _: &UnitInfo) -> bool {
+                true
+            }
+            fn analyze(&self, _: &UnitInfo, c: AnalyzeCtx<'_>) -> Result<FactBatch, AdapterError> {
+                let seen = c.files.iter().map(ToString::to_string);
+                self.0.lock().unwrap().extend(seen);
+                Ok(FactBatch::default())
+            }
+        }
+        let root = mixed("mixed");
+        let clj = Files(Default::default());
+        let py = Py(Default::default(), false);
+        analyze(&root, false, &[&clj], &[&py]).unwrap();
+        assert_eq!(*clj.0.lock().unwrap(), ["src/a.clj"]);
+        assert_eq!(
+            *py.0.lock().unwrap(),
+            ["a.py in .", "svc/scripts/b.py in svc"],
+            "no source root is needed"
+        );
+    }
+
+    #[test]
+    fn a_missing_language_tool_is_reported_and_the_rest_stands() {
+        let root = mixed("no-tool");
+        let py = Py(Default::default(), true);
+        let g = analyze(&root, false, &[], &[&py]).unwrap().graph;
+        let want = "2 python files not analyzed: py-tool is missing: install it";
+        assert!(
+            g.diagnostics
+                .iter()
+                .any(|d| d.code == DiagnosticCode::AnalyzerFailed && d.message == want),
+            "{:?}",
+            g.diagnostics
+        );
+        assert!(
+            g.blindspots
+                .iter()
+                .any(|b| b.category == BlindSpotCategory::UnparsedFile && b.message == want)
+        );
+    }
+
     #[test]
     fn units_are_analyzed_in_parallel_and_merged_in_unit_order() {
         let dir = scratch("parallel");
@@ -542,7 +726,7 @@ mod tests {
             std::fs::write(root.join(u).join("src/x.clj"), "(ns x)").unwrap();
         }
         let started = std::time::Instant::now();
-        let a = analyze(&root, false, &[&Slow]).unwrap();
+        let a = analyze(&root, false, &[&Slow], &[]).unwrap();
         let took = started.elapsed();
         assert!(
             took < std::time::Duration::from_millis(1000),

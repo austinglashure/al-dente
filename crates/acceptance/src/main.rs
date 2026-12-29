@@ -176,7 +176,7 @@ fn run(repo: &Repo, out_dir: &Path) -> anyhow::Result<usize> {
     ))
     .with_maven_repo(aldente_acquire::maven::default_repository());
     let analyzing = Instant::now();
-    let outcome: Outcome = analyze_cached(&root, true, &[&adapter], &ctx, &Silent)
+    let outcome: Outcome = analyze_cached(&root, true, &[&adapter], &[], &ctx, &Silent)
         .map_err(|e| anyhow::anyhow!("{e}"))?;
     let analyzed = analyzing.elapsed();
     let summary = aldente_graph::summary::summarize(&outcome.snapshot, &acquired.diagnostics);

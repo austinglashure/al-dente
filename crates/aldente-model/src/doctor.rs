@@ -12,12 +12,15 @@ use serde::{Deserialize, Serialize};
 #[schemars(transform = crate::schema::all_keys_required)]
 pub struct DoctorReport {
     pub tools: Vec<ToolCheck>,
+    /// Leña's language adapters, sorted by name. Optional: a missing one
+    /// means its languages are not analyzed, not that doctor fails.
+    pub adapters: Vec<ToolCheck>,
     pub cache: CacheCheck,
     pub platform: Platform,
 }
 
 impl DoctorReport {
-    /// Whether every check passed.
+    /// Whether every required check passed.
     ///
     /// Example: a report whose `git` check is `Missing` gives `false`.
     pub fn all_ok(&self) -> bool {
@@ -29,7 +32,7 @@ impl DoctorReport {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[schemars(transform = crate::schema::all_keys_required)]
 pub struct ToolCheck {
-    /// `git` or `clj-kondo`.
+    /// `git`, `clj-kondo` or a `lena-adapter-*`.
     pub name: String,
     pub status: ToolStatus,
     /// Absolute path of the executable found on `PATH`.

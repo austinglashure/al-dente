@@ -280,17 +280,24 @@ fn link_across_units(
     nodes: &BTreeMap<NodeId, Node>,
     edges: HashMap<EdgeKey, Edge>,
 ) -> HashMap<EdgeKey, Edge> {
-    let mut defined: BTreeMap<&str, Vec<&NamespaceId>> = BTreeMap::new();
+    // By language family too: a Python module is not the Clojure namespace of the same name.
+    let mut defined: BTreeMap<(Lang, &str), Vec<&NamespaceId>> = BTreeMap::new();
     for id in nodes.keys() {
         if let NodeId::Namespace(ns) = id {
-            defined.entry(ns.ns()).or_default().push(ns);
+            defined
+                .entry((ns.lang().family(), ns.ns()))
+                .or_default()
+                .push(ns);
         }
     }
     let mut out = HashMap::new();
     for edge in edges.into_values() {
         let candidates: Vec<NodeId> = match &edge.to {
             NodeId::External(ext) => {
-                let namespaces = defined.get(ext.ns()).cloned().unwrap_or_default();
+                let namespaces = defined
+                    .get(&(ext.lang().family(), ext.ns()))
+                    .cloned()
+                    .unwrap_or_default();
                 namespaces
                     .into_iter()
                     .filter_map(|ns| match ext.name() {
@@ -390,6 +397,28 @@ mod tests {
             deps: Vec::new(),
             files: 1,
         }
+    }
+
+    #[test]
+    fn a_name_in_another_language_is_not_linked() {
+        let clj = FactBatch {
+            nodes: vec![
+                node("clj:a//x/f", NodeKind::Symbol),
+                node("ext:clj//y/g", NodeKind::External),
+            ],
+            edges: vec![calls("clj:a//x/f", "ext:clj//y/g", 3)],
+            ..FactBatch::default()
+        };
+        let py = FactBatch {
+            nodes: vec![
+                node("python:b//y", NodeKind::Namespace),
+                node("python:b//y/g", NodeKind::Symbol),
+            ],
+            ..FactBatch::default()
+        };
+        let g = build(&[unit("a"), unit("b")], vec![clj, py]);
+        let call = g.edges.iter().find(|e| e.kind == EdgeKind::Calls).unwrap();
+        assert_eq!(call.to.to_string(), "ext:clj//y/g");
     }
 
     #[test]

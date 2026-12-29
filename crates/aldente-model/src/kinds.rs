@@ -180,11 +180,34 @@ impl SymbolFlag {
 pub enum Lang {
     Clj,
     Cljs,
+    Bash,
+    Go,
+    /// `javasrc`: the ID prefix `java:` belongs to interop exits.
+    #[serde(rename = "javasrc")]
+    Java,
+    Javascript,
+    Php,
+    Python,
+    Ruby,
+    Rust,
+    Typescript,
 }
 
 impl Lang {
     /// Every language, in declaration order.
-    pub const ALL: &'static [Lang] = &[Lang::Clj, Lang::Cljs];
+    pub const ALL: &'static [Lang] = &[
+        Lang::Clj,
+        Lang::Cljs,
+        Lang::Bash,
+        Lang::Go,
+        Lang::Java,
+        Lang::Javascript,
+        Lang::Php,
+        Lang::Python,
+        Lang::Ruby,
+        Lang::Rust,
+        Lang::Typescript,
+    ];
 
     /// The token used in IDs and JSON.
     ///
@@ -193,12 +216,32 @@ impl Lang {
         match self {
             Lang::Clj => "clj",
             Lang::Cljs => "cljs",
+            Lang::Bash => "bash",
+            Lang::Go => "go",
+            Lang::Java => "javasrc",
+            Lang::Javascript => "javascript",
+            Lang::Php => "php",
+            Lang::Python => "python",
+            Lang::Ruby => "ruby",
+            Lang::Rust => "rust",
+            Lang::Typescript => "typescript",
+        }
+    }
+
+    /// The language whose namespaces this one shares: Clojure and
+    /// ClojureScript use one ID prefix, every other language its own.
+    ///
+    /// Example: `Lang::Cljs.family()` is `Lang::Clj`; `Lang::Go.family()` is `Lang::Go`.
+    pub fn family(self) -> Lang {
+        match self {
+            Lang::Cljs => Lang::Clj,
+            other => other,
         }
     }
 
     /// Parses an ID token.
     ///
-    /// Example: `Lang::from_token("clj")` is `Some(Lang::Clj)`; `"java"` gives `None`.
+    /// Example: `Lang::from_token("clj")` is `Some(Lang::Clj)`; `"cobol"` gives `None`.
     pub fn from_token(token: &str) -> Option<Lang> {
         Lang::ALL.iter().copied().find(|l| l.as_str() == token)
     }
@@ -218,6 +261,8 @@ pub enum BlindSpotCategory {
     UnparsedFile,
     MacroGenerated,
     Reflection,
+    /// What a language's adapter is known not to see (D14), one per limit.
+    LimitedAnalysis,
 }
 
 impl BlindSpotCategory {
@@ -230,6 +275,7 @@ impl BlindSpotCategory {
         BlindSpotCategory::UnparsedFile,
         BlindSpotCategory::MacroGenerated,
         BlindSpotCategory::Reflection,
+        BlindSpotCategory::LimitedAnalysis,
     ];
 
     /// The token used in IDs and JSON.
@@ -244,6 +290,7 @@ impl BlindSpotCategory {
             BlindSpotCategory::UnparsedFile => "unparsed-file",
             BlindSpotCategory::MacroGenerated => "macro-generated",
             BlindSpotCategory::Reflection => "reflection",
+            BlindSpotCategory::LimitedAnalysis => "limited-analysis",
         }
     }
 

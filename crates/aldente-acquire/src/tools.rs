@@ -1,4 +1,4 @@
-//! Finding `git` and `clj-kondo` on `PATH` and checking their versions.
+//! Finding `git`, `clj-kondo` and Leña's adapters and checking their versions.
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -51,6 +51,35 @@ pub const CLJ_KONDO: Tool = Tool {
 
 /// Every required tool, sorted by name.
 pub const REQUIRED: [&Tool; 2] = [&CLJ_KONDO, &GIT];
+
+/// Leña's language adapters, sorted by name. Optional: without one, its
+/// languages are reported as not analyzed. 0.3.0 is the first with `--manifest`.
+pub const LENA_ADAPTERS: [&Tool; 3] = [&LENA_GO, &LENA_RUST, &LENA_TREESITTER];
+const LENA_GO: Tool = lena("lena-adapter-go");
+const LENA_RUST: Tool = lena("lena-adapter-rust");
+const LENA_TREESITTER: Tool = lena("lena-adapter-treesitter");
+
+const fn lena(name: &'static str) -> Tool {
+    Tool {
+        name,
+        version_args: &["--version"],
+        minimum: [0, 3, 0],
+        minimum_text: "0.3.0",
+        parse: parse_lena_version,
+    }
+}
+
+/// Parses a Leña adapter's `--version` output.
+///
+/// Example: `"lena-adapter-go 0.3.0\n"` gives `Parsed { version: [0, 3, 0], text: "0.3.0" }`.
+fn parse_lena_version(output: &str) -> Option<Parsed> {
+    let line = first_line(output).strip_prefix("lena-adapter-")?;
+    let token = line.split_whitespace().nth(1)?;
+    Some(Parsed {
+        version: numeric_prefix(token)?,
+        text: token.to_owned(),
+    })
+}
 
 /// How long `--version` may take before the tool counts as broken.
 const VERSION_TIMEOUT: Duration = Duration::from_secs(10);
@@ -130,6 +159,13 @@ pub fn locate(name: &str, path_var: Option<&OsStr>) -> Option<PathBuf> {
 /// Example: with a `git` printing `git version 2.20.0` on `path_var`, gives
 /// `ToolCheck { status: TooOld, version: Some("2.20.0"), hint: Some(..), .. }`.
 pub fn check(tool: &Tool, path_var: Option<&OsStr>, os: &str) -> ToolCheck {
+    check_at(tool, locate(tool.name, path_var), os)
+}
+
+/// [`check`] for a tool already looked for.
+///
+/// Example: `check_at(&GIT, None, "linux")` has status `Missing` and a hint.
+pub fn check_at(tool: &Tool, found: Option<PathBuf>, os: &str) -> ToolCheck {
     let mut result = ToolCheck {
         name: tool.name.to_owned(),
         status: ToolStatus::Missing,
@@ -139,7 +175,7 @@ pub fn check(tool: &Tool, path_var: Option<&OsStr>, os: &str) -> ToolCheck {
         detail: None,
         hint: None,
     };
-    let Some(path) = locate(tool.name, path_var) else {
+    let Some(path) = found else {
         result.hint = Some(install_hint(tool, os));
         return result;
     };
@@ -190,6 +226,11 @@ pub fn install_hint(tool: &Tool, os: &str) -> String {
         ("git", "macos") => "xcode-select --install, or brew install git",
         ("git", "windows") => "winget install Git.Git",
         ("git", _) => "install git with your package manager, e.g. sudo apt install git",
+        ("lena-adapter-go", _) => {
+            "in a Leña checkout: cd lena-adapter-go && go build -o ~/.lena/bin/lena-adapter-go ./src"
+        }
+        ("lena-adapter-rust", _) => "cargo install --locked lena-adapter-rust",
+        ("lena-adapter-treesitter", _) => "cargo install --locked lena-adapter-treesitter",
         (_, "windows") => {
             "download clj-kondo-<version>-windows-amd64.zip from https://github.com/clj-kondo/clj-kondo/releases and put clj-kondo.exe on PATH"
         }
@@ -217,6 +258,13 @@ mod tests {
         assert_eq!(v("hub version 2.14.2"), None);
         assert_eq!(v("git version banana"), None);
         assert_eq!(v(""), None);
+    }
+
+    #[test]
+    fn parses_lena_versions() {
+        let v = |s| parse_lena_version(s).map(|p| p.version);
+        assert_eq!(v("lena-adapter-treesitter 0.3.0\n"), Some([0, 3, 0]));
+        assert_eq!(v("lena 0.3.0"), None);
     }
 
     #[test]

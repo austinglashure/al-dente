@@ -6,11 +6,12 @@ use aldente_acquire::key::KeyInputs;
 use aldente_acquire::local_git::head_rev;
 use aldente_acquire::remote::{EmptyDirs, Git};
 use aldente_acquire::tools::{self, CLJ_KONDO};
-use aldente_adapter::AdapterError;
+use aldente_adapter::{AdapterError, RepoAdapter};
 use aldente_clj::adapter::{CljAdapter, VERSION as CLJ_VERSION};
 use aldente_clj::kondo::Kondo;
 use aldente_graph::pipeline::{CacheContext, Outcome, analyze_cached};
 use aldente_graph::snapshot::SCHEMA_VERSION;
+use aldente_lena::adapter::{LenaAdapter, installed};
 use aldente_model::doctor::ToolStatus;
 use aldente_model::timing::Timings;
 use aldente_model::{ErrorCode, SnapshotInfo, Warning, WarningCode};
@@ -143,12 +144,15 @@ fn load_timed(
         None
     };
     let maven = maven_repo();
+    let lena = LenaAdapter::all(installed, &layout.tmp);
+    let mut adapters = vec![("clj".to_owned(), CLJ_VERSION.to_owned())];
+    adapters.extend(lena.iter().map(LenaAdapter::key));
     let ctx = CacheContext {
         snapshots: &layout.snapshots,
         inputs: KeyInputs {
             analyzer: env!("CARGO_PKG_VERSION").to_owned(),
             schema: SCHEMA_VERSION.to_owned(),
-            adapters: vec![("clj".to_owned(), CLJ_VERSION.to_owned())],
+            adapters,
             clj_kondo: kondo.version,
             // Which Maven cache library attribution read (R10). Its contents
             // are not in the key: see PROGRESS.md, WP2.9.
@@ -166,15 +170,23 @@ fn load_timed(
         layout.tmp.join("kondo-empty"),
     ))
     .with_maven_repo(maven);
+    let lena: Vec<&dyn RepoAdapter> = lena.iter().map(|a| a as _).collect();
     let checks = started.elapsed().saturating_sub(opened);
     let progress = crate::progress::StderrProgress::start();
-    let mut outcome = analyze_cached(&target.root, target.git, &[&adapter], &ctx, &progress)
-        .map_err(|e| match e {
-            AdapterError::ToolMissing { tool, hint } => {
-                Failure::new(ErrorCode::ToolMissing, format!("{tool} is missing; {hint}"))
-            }
-            AdapterError::Failed(m) => internal(m),
-        })?;
+    let mut outcome = analyze_cached(
+        &target.root,
+        target.git,
+        &[&adapter],
+        &lena,
+        &ctx,
+        &progress,
+    )
+    .map_err(|e| match e {
+        AdapterError::ToolMissing { tool, hint } => {
+            Failure::new(ErrorCode::ToolMissing, format!("{tool} is missing; {hint}"))
+        }
+        AdapterError::Failed(m) => internal(m),
+    })?;
     let mut timings = Timings::default();
     timings.record("open-target", opened);
     timings.record("tool-checks", checks);

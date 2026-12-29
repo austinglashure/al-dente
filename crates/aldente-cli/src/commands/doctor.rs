@@ -5,6 +5,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 use aldente_acquire::{cache, tools};
+use aldente_lena::adapter::find;
 use aldente_model::doctor::{DoctorReport, Platform, ToolCheck, ToolStatus};
 use aldente_model::{Envelope, ErrorCode, ExitCode};
 use clap::Args;
@@ -23,7 +24,11 @@ const TAG: &str = "doctor";
 /// Example: with `git` 2.34.1 and `clj-kondo` 2026.10.26 on `PATH`, prints
 /// one `ok` line per tool and returns `ExitCode::Success`.
 pub fn run(_args: &DoctorArgs, json: bool) -> anyhow::Result<ExitCode> {
-    let report = diagnose(std::env::var_os("PATH"), cache::default_dir());
+    let report = diagnose(
+        std::env::var_os("PATH"),
+        cache::default_dir(),
+        std::env::home_dir(),
+    );
     let code = if report.all_ok() {
         ExitCode::Success
     } else {
@@ -38,16 +43,27 @@ pub fn run(_args: &DoctorArgs, json: bool) -> anyhow::Result<ExitCode> {
     Ok(code)
 }
 
-/// Builds the report from the given `PATH` value and cache directory.
+/// Builds the report from the given `PATH` value, cache and home directory.
 ///
-/// Example: `diagnose(None, None)` reports both tools `missing` and the cache
+/// Example: `diagnose(None, None, None)` reports both tools `missing` and the cache
 /// not writable.
-fn diagnose(path_var: Option<OsString>, cache_dir: Option<PathBuf>) -> DoctorReport {
+fn diagnose(
+    path_var: Option<OsString>,
+    cache_dir: Option<PathBuf>,
+    home: Option<PathBuf>,
+) -> DoctorReport {
     let os = std::env::consts::OS;
     DoctorReport {
         tools: tools::REQUIRED
             .iter()
             .map(|tool| tools::check(tool, path_var.as_deref(), os))
+            .collect(),
+        adapters: tools::LENA_ADAPTERS
+            .iter()
+            .map(|tool| {
+                let found = find(tool.name, path_var.as_deref(), home.as_deref());
+                tools::check_at(tool, found, os)
+            })
             .collect(),
         cache: cache::check(cache_dir.as_deref()),
         platform: Platform {
@@ -84,17 +100,17 @@ fn envelope(report: DoctorReport) -> Envelope<DoctorReport> {
 /// The text form: one line per check, with indented detail and hint lines.
 ///
 /// Example: a passing `git` gives
-/// `git        ok               2.34.1 (minimum 2.30.0)  /usr/bin/git`.
+/// `git                     ok               2.34.1 (minimum 2.30.0)  /usr/bin/git`.
 fn render(report: &DoctorReport) -> Vec<String> {
     let mut lines = Vec::new();
-    for tool in &report.tools {
+    for tool in report.tools.iter().chain(&report.adapters) {
         lines.push(row(
             &tool.name,
             status_word(tool.status),
             &tool_summary(tool),
         ));
         for extra in [&tool.detail, &tool.hint].into_iter().flatten() {
-            lines.push(format!("{:11}{}", "", printable(extra)));
+            lines.push(format!("{:24}{}", "", printable(extra)));
         }
     }
     let cache = &report.cache;
@@ -106,7 +122,7 @@ fn render(report: &DoctorReport) -> Vec<String> {
     };
     lines.push(row("cache", word, where_));
     if let Some(detail) = &cache.detail {
-        lines.push(format!("{:11}{}", "", printable(detail)));
+        lines.push(format!("{:24}{}", "", printable(detail)));
     }
     let platform = format!("{} {}", report.platform.os, report.platform.arch);
     lines.push(row("platform", &platform, ""));
@@ -115,9 +131,9 @@ fn render(report: &DoctorReport) -> Vec<String> {
 
 /// One aligned line: label, status, then the rest.
 ///
-/// Example: `row("git", "ok", "2.34.1")` gives `"git        ok               2.34.1"`.
+/// Example: `row("git", "ok", "2.34.1")` gives `"git                     ok               2.34.1"`.
 fn row(label: &str, status: &str, rest: &str) -> String {
-    format!("{label:10} {status:16} {}", printable(rest))
+    format!("{label:23} {status:16} {}", printable(rest))
         .trim_end()
         .to_owned()
 }
@@ -168,6 +184,7 @@ mod tests {
                 detail: None,
                 hint: (git != ToolStatus::Ok).then(|| "needs git 2.30.0 or newer: x".into()),
             }],
+            adapters: Vec::new(),
             cache: CacheCheck {
                 path: Some("/c/aldente".into()),
                 writable: true,
@@ -198,10 +215,10 @@ mod tests {
         assert_eq!(
             lines,
             [
-                "git        too-old          2.20.0 (minimum 2.30.0)  /usr/bin/git",
-                "           needs git 2.30.0 or newer: x",
-                "cache      writable         /c/aldente",
-                "platform   linux x86_64",
+                "git                     too-old          2.20.0 (minimum 2.30.0)  /usr/bin/git",
+                "                        needs git 2.30.0 or newer: x",
+                "cache                   writable         /c/aldente",
+                "platform                linux x86_64",
             ]
         );
     }
@@ -217,7 +234,7 @@ mod tests {
 
     #[test]
     fn no_path_and_no_cache_fail_everything() {
-        let report = diagnose(None, None);
+        let report = diagnose(None, None, None);
         assert!(report.tools.iter().all(|t| t.status == ToolStatus::Missing));
         assert!(!report.cache.writable);
     }

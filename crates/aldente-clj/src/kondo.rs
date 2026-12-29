@@ -427,7 +427,7 @@ impl Kondo {
         let out = run_command(cmd, self.timeout).map_err(|e| match e {
             RunError::Spawn(_) => KondoError::Missing(self.program.display().to_string()),
             RunError::Timeout(t) => KondoError::Timeout(t),
-            RunError::Wait(e) => KondoError::Failed {
+            e @ (RunError::Wait(_) | RunError::TooMuchOutput(_)) => KondoError::Failed {
                 code: None,
                 stderr: e.to_string(),
             },

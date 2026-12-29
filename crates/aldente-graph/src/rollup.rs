@@ -17,7 +17,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use aldente_model::{
-    Aggregation, AggregationLevel, Certainty, Edge, EdgeKind, ExternalId, GraphPayload, Lang,
+    Aggregation, AggregationLevel, Certainty, Edge, EdgeKind, ExternalId, GraphPayload,
     NamespaceId, Node, NodeId, NodeKind, Reason,
 };
 
@@ -161,18 +161,20 @@ impl Graph {
             // not the one its `defmethod` is in, so impls are looked up.
             NodeId::Symbol(s) => {
                 let ns = s.namespace();
-                NamespaceId::new(Lang::Clj, ns.unit().clone(), ns.ns())
-                    .ok()
-                    .map(NodeId::Namespace)
+                Some(NodeId::Namespace(ns.clone()))
             }
-            NodeId::Impl(_) => {
+            NodeId::Impl(i) => {
                 let node = self.nodes.get(id)?;
                 let NodeId::Unit(dir) = node.unit.as_ref()? else {
                     return None;
                 };
-                NamespaceId::new(Lang::Clj, dir.clone(), node.namespace.as_deref()?)
-                    .ok()
-                    .map(NodeId::Namespace)
+                NamespaceId::new(
+                    i.symbol().namespace().lang(),
+                    dir.clone(),
+                    node.namespace.as_deref()?,
+                )
+                .ok()
+                .map(NodeId::Namespace)
             }
             _ => None,
         }

@@ -97,7 +97,7 @@ pub fn discover(root: &Path, git: bool, walk: Walk) -> Discovery {
             };
             // Each file is checked against the unit's own roots only, never
             // against roots inferred from other files, so order cannot matter.
-            if !roots.iter().any(|r| file.path.starts_with(&r.path)) {
+            if ext.is_clojure() && !roots.iter().any(|r| file.path.starts_with(&r.path)) {
                 match inferred_root(root, dir, &file.path) {
                     Some(r) => {
                         inferred.entry(r).or_insert_with(|| file.path.clone());

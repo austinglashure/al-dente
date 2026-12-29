@@ -53,8 +53,10 @@ pub enum DiagnosticCode {
     Submodule,
     /// A source file with syntax errors; only what could be read is analyzed.
     ParseError,
-    /// The Clojure front end failed for a unit; its files are not analyzed.
+    /// A language's front end is missing or failed; its files are not analyzed.
     AnalyzerFailed,
+    /// A front end reported something the graph has no place for.
+    UnmappedFact,
 }
 
 impl Diagnostic {
