@@ -3,7 +3,7 @@
 
 import { useSyncExternalStore, type ReactNode } from 'react';
 import { readFolded, writeFolded } from './folded';
-import { labelFor } from './model';
+import { labelFor, languageNote } from './model';
 import type { Child, Finding, GNode, Neighbor, ShowResult, Site, SymbolCoverage, UnitInfo, UnitLink, UnitLinks } from './types';
 
 /** Actions the panel offers; which ones appear depends on the node kind. */
@@ -96,6 +96,7 @@ export function Details({
         {n.kind}
         {n.subkind ? ` / ${n.subkind}` : ''}
         {(n.flags ?? []).length > 0 ? ` · ${(n.flags ?? []).join(', ')}` : ''}
+        {n.kind !== 'unit' && languageNote(n) ? ` · ${languageNote(n)}` : ''}
       </p>
       <div className="tools">
         {aggregate && (

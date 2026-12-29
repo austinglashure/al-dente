@@ -122,18 +122,24 @@ export function checklistMarkdown(rows: ChecklistRow[]): string {
   return lines.join('\n') + '\n';
 }
 
-/** The unit a Clojure namespace, symbol or impl ID belongs to.
+/** Whether an ID is of analyzed code (`<language>:<unit>//…`), not of an
+ *  external name or an interop exit.
+ *  Example: `ownCode('go:.//main/run')` is `true`; `ownCode('ext:go//fmt')` is `false`. */
+function ownCode(id: string): boolean {
+  return /^(?!ext:|js:|java:)[a-z]+:.*?\/\//.test(id);
+}
+
+/** The unit a namespace, symbol or impl ID belongs to.
  *  Example: `unitOf('clj:svc/web//web.views/page')` is `'unit:svc/web'`. */
 export function unitOf(id: string): string | null {
-  const m = /^clj:(.*?)\/\//.exec(id);
-  return m ? `unit:${m[1]}` : null;
+  return ownCode(id) ? `unit:${id.slice(id.indexOf(':') + 1, id.indexOf('//'))}` : null;
 }
 
 /** The namespace ID of a symbol or impl ID (a namespace ID is itself).
  *  Example: `namespaceOf('clj:.//a.b/f')` is `'clj:.//a.b'`. */
 function namespaceOf(id: string): string | null {
   const at = id.indexOf('//');
-  if (!id.startsWith('clj:') || at < 0) return null;
+  if (!ownCode(id)) return null;
   const slash = id.indexOf('/', at + 2);
   return slash < 0 ? id : id.slice(0, slash);
 }

@@ -622,7 +622,7 @@ export function App() {
           <div className="muted" data-testid="hint">
             <p>Click a node to see what it is, what it contains and what it is connected to.</p>
             <p>Double-click a unit or namespace to expand it in place, and again to collapse it. Open shows only its contents; the bar above the canvas takes you back.</p>
-            <p>A unit is a directory with its own build file (deps.edn, project.clj, shadow-cljs.edn, bb.edn). Callers, callees and source appear once you select a function.</p>
+            <p>A unit is a directory with its own build file (deps.edn, project.clj, shadow-cljs.edn, bb.edn). Files outside any such directory belong to the unit “.”. Callers, callees and source appear once you select a function.</p>
           </div>
         )}
         {source && <SourcePanel key={selected ?? ''} source={source.text} first={source.first} />}

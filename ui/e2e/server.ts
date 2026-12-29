@@ -18,8 +18,8 @@ const binary = process.env.ALDENTE_BIN ?? join(repoRoot, 'target', 'debug', proc
 /** Copies `fixtures/<name>`, runs `aldente serve --no-open --json` on it,
  *  and resolves once it prints its URL.
  *  Example: `const s = await startServer('clj-mini'); await page.goto(s.url); s.close();` */
-export function startServer(fixture: string): Promise<Server> {
-  return startServerOn(join(repoRoot, 'fixtures', fixture));
+export function startServer(fixture: string, env: Record<string, string> = {}): Promise<Server> {
+  return startServerOn(join(repoRoot, 'fixtures', fixture), env);
 }
 
 /** The absolute path of a file under the repository root.
@@ -30,11 +30,11 @@ export function repoFile(path: string): string {
 
 /** Like `startServer`, for any directory (copied first).
  *  Example: `await startServerOn('/tmp/generated-repo')`. */
-export function startServerOn(source: string): Promise<Server> {
+export function startServerOn(source: string, env: Record<string, string> = {}): Promise<Server> {
   const dir = mkdtempSync(join(tmpdir(), 'aldente-e2e-'));
   cpSync(source, join(dir, 'repo'), { recursive: true });
   const child: ChildProcess = spawn(binary, ['serve', '--no-open', '--json', join(dir, 'repo')], {
-    env: { ...process.env, ALDENTE_CACHE_DIR: join(dir, 'cache'), ALDENTE_CONFIG_DIR: join(dir, 'config') },
+    env: { ...process.env, ALDENTE_CACHE_DIR: join(dir, 'cache'), ALDENTE_CONFIG_DIR: join(dir, 'config'), ...env },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   const close = () => {

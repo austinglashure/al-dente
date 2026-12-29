@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dropNodes, edgeKey, edgeShown, hasSource, hidden, isCore, isTest, labelFor, mergePayload, newGraph } from './model';
+import { dropNodes, edgeKey, edgeShown, hasSource, hidden, isCore, isTest, labelFor, languageNote, mergePayload, newGraph } from './model';
 import { apiPath, tokenFrom } from './api';
 import type { GNode, Payload } from './types';
 
@@ -103,9 +103,21 @@ describe('hasSource', () => {
     expect(hasSource('clj:.//shop.core')).toBe(false);
     expect(hasSource('ext:clj//clojure.core/map')).toBe(false);
     expect(hasSource('java:java.util.UUID')).toBe(false);
+    expect(hasSource('javasrc:.//shop.Shop/Shop.open')).toBe(true);
+    expect(hasSource('rust:.//till::tax/rate')).toBe(true);
+    expect(hasSource('rust:.//till::tax')).toBe(false);
     expect(hasSource('clj:.//shop.core/checkout')).toBe(true);
     expect(hasSource('clj:.//shop.pricing/price@:book')).toBe(true);
     expect(hasSource('clj:.//shop.pricing//')).toBe(true);
     expect(hasSource('hole:dynamic-eval@src/shop/plugins.clj:12:3')).toBe(true);
+  });
+});
+
+describe('languageNote', () => {
+  const node = (langs: string[]) => ({ id: 'x', kind: 'symbol', name: 'x', langs });
+  it('names the languages and what read them', () => {
+    expect(languageNote(node(['go']))).toBe('go, read by Leña');
+    expect(languageNote(node(['clj', 'cljs']))).toBe('clj, cljs, read by clj-kondo');
+    expect(languageNote(node([]))).toBeNull();
   });
 });

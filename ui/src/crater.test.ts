@@ -118,6 +118,9 @@ describe('library highlight', () => {
     expect(unitOf('clj:svc/web//web.views/page')).toBe('unit:svc/web');
     expect(unitOf('clj:.//shop.core')).toBe('unit:.');
     expect(unitOf('ext:clj//react')).toBeNull();
+    expect(unitOf('python:svc/web//web.views/page')).toBe('unit:svc/web');
+    expect(unitOf('javasrc:.//shop.Shop')).toBe('unit:.');
+    expect(unitOf('java:java.net.Socket#connect')).toBeNull();
   });
 
   it('highlights whatever is on the canvas at its level', () => {

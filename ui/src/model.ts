@@ -83,6 +83,16 @@ export function edgeKey(e: GEdge): string {
   return `${e.from}|${e.kind}|${e.to}|${e.reason ?? ''}|${e.lang ?? ''}`;
 }
 
+/** The languages a node is in and what read it, or null when it has none.
+ *  Example: a Go function gives `'go, read by Leña'`; a `.cljc` one `'clj, cljs, read by clj-kondo'`. */
+export function languageNote(n: GNode): string | null {
+  const langs = n.langs ?? [];
+  if (langs.length === 0) return null;
+  const clojure = langs.filter((l) => l === 'clj' || l === 'cljs').length;
+  const readers = [clojure > 0 ? 'clj-kondo' : null, clojure < langs.length ? 'Leña' : null].filter(Boolean);
+  return `${langs.join(', ')}, read by ${readers.join(' and ')}`;
+}
+
 /** Whether a node counts as test code.
  *  Example: a node with flag `test`, subkind `test`, or a name ending in `-test` is. */
 export function isTest(n: GNode): boolean {
