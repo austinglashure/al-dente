@@ -157,3 +157,9 @@ The other CLI commands were left on Al Dente's own analyzer; D18 removed them.
 - `lena` is required (`doctor` fails without it). clj-kondo is optional: Leña's Clojure adapter runs it.
 
 **Amends** the whole plan: documents 03, 04, 08, 09, 10, 11 and 12, most of 05, and phases 1 to 4 and 6 to 10 describe the analyzer. They are kept as a record and as ideas for Leña. **Supersedes** D13's staged cutover (WPL.10 and WPL.12 to WPL.14).
+
+## D19. Buttons show their outline only when it matters
+
+**Decision** (Austin, 2026-12-29). In the GUI, a button has no visible outline until the mouse is over it, or it reacts to what it does being triggered some other way (as Undo does when the browser's back button is used).
+
+**What follows.** Every button that does something uses the `.button` class (`ui/src/styles.css`); one that can be triggered elsewhere also shows `.flash`. Names in lists (modules, functions, callers) stay plain links. A disabled button is grey and does not react to the mouse.

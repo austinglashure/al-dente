@@ -45,7 +45,7 @@ export function Details({ d, onSelect, onOpen }: { d: Selected; onSelect: (id: s
         </p>
       )}
       {isModule(node) && (
-        <button type="button" onClick={() => onOpen(node.id)}>
+        <button type="button" className="button" onClick={() => onOpen(node.id)}>
           Show its functions
         </button>
       )}

@@ -123,16 +123,16 @@ export function App() {
         <Border side="right" label="Resize the details" onResize={(w) => setWidth('right', w)} />
         <nav>
           <span className="steps">
-            <button type="button" disabled={!canUndo} title="Undo (Ctrl+Z, or the browser's back)" onClick={undo}>
+            <button type="button" className="button" disabled={!canUndo} title="Undo (Ctrl+Z, or the browser's back)" onClick={undo}>
               {moved?.by === -1 && <span key={moved.n} className="flash" />}
               <span aria-hidden="true">←</span> Undo
             </button>
-            <button type="button" disabled={!canRedo} title="Redo (Ctrl+Shift+Z, or the browser's forward)" onClick={redo}>
+            <button type="button" className="button" disabled={!canRedo} title="Redo (Ctrl+Shift+Z, or the browser's forward)" onClick={redo}>
               {moved?.by === 1 && <span key={moved.n} className="flash" />}
               Redo <span aria-hidden="true">→</span>
             </button>
           </span>
-          <button type="button" onClick={() => open(null)}>
+          <button type="button" className="button" onClick={() => open(null)}>
             All modules
           </button>
           {module !== null && <span data-testid="open-module"> › {module.slice(module.indexOf(':') + 1)}</span>}

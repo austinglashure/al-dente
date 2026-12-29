@@ -114,3 +114,22 @@ test('the button reacts however the step was made, every time', async ({ page })
   await redo(page).click();
   await expect.poll(() => running('Redo')).toBe(true);
 });
+
+test('a button has no outline until the mouse is over it or it reacts', async ({ page }) => {
+  await walk(page);
+  const outline = (e: Element) => getComputedStyle(e).borderTopColor;
+  const none = 'rgba(0, 0, 0, 0)';
+  await page.mouse.move(640, 500);
+  for (const name of ['Undo', 'Redo', 'All modules']) {
+    expect(await page.getByRole('button', { name }).evaluate(outline), name).toBe(none);
+  }
+  for (const name of ['Undo', 'All modules']) {
+    await page.getByRole('button', { name }).hover();
+    expect(await page.getByRole('button', { name }).evaluate(outline), name).not.toBe(none);
+  }
+  await page.mouse.move(640, 500);
+  await page.goBack();
+  const flash = undo(page).locator('.flash');
+  await expect.poll(() => flash.evaluate(outline)).not.toBe(none);
+  await expect.poll(() => flash.evaluate(outline)).toBe(none);
+});

@@ -16,14 +16,15 @@ h3 { font-size: 0.9rem; margin: 14px 0 4px; }
 ul { list-style: none; margin: 0; padding: 0; }
 button { background: none; border: none; padding: 2px 0; cursor: pointer; text-align: left; color: #08519c; font: inherit; overflow-wrap: anywhere; }
 button:disabled { color: #999; cursor: default; }
-.steps { margin-right: 14px; }
-.steps button { position: relative; overflow: hidden; margin-right: 6px; padding: 3px 10px; border: 1px solid #bbb; border-radius: 5px; background: #fff; }
-.steps button:hover:enabled { background: #eef4fa; border-color: #08519c; }
-.steps button:active:enabled { transform: translateY(1px); background: #d6e6f4; }
-.steps button:disabled { border-color: #ddd; }
-/* Fades out over the button on every undo or redo, wherever it came from. */
-.flash { position: absolute; inset: 0; background: #2171b5; opacity: 0; animation: flash 450ms ease-out; pointer-events: none; }
-@keyframes flash { from { opacity: 0.6; } }
+/* Every button that does something, as opposed to a name in a list: no outline
+   until the mouse is over it or it reacts (D19). */
+.button { position: relative; padding: 3px 10px; border: 1px solid transparent; border-radius: 5px; }
+.button:hover:enabled { background: #eef4fa; border-color: #08519c; }
+.button:active:enabled { transform: translateY(1px); background: #d6e6f4; }
+.steps { margin-right: 6px; }
+/* Put in a button when it reacts: an outline and a fill that fade out. */
+.flash { position: absolute; inset: -1px; border: 1px solid transparent; border-radius: inherit; animation: flash 450ms ease-out; pointer-events: none; }
+@keyframes flash { from { background: #2171b599; border-color: #08519c; } }
 .selected button { font-weight: bold; }
 .muted { color: #666; }
 .mono { font-family: ui-monospace, monospace; font-size: 0.85rem; overflow-wrap: anywhere; }
