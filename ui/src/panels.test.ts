@@ -11,6 +11,6 @@ test('a panel takes the width it is dragged to, within limits', () => {
 });
 
 test('stored widths come back, anything else gives the defaults', () => {
-  expect(widthsFrom('300,200')).toEqual({ left: 300, right: 200 });
-  for (const bad of [null, '', 'x', '300', '300,x']) expect(widthsFrom(bad)).toEqual(start);
+  expect(widthsFrom('other=1; aldente-panels=300-200')).toEqual({ left: 300, right: 200 });
+  for (const bad of ['', 'x=1', 'aldente-panels=300', 'aldente-panels=300-x', 'not-aldente-panels=300-200']) expect(widthsFrom(bad)).toEqual(start);
 });

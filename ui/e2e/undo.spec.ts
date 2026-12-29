@@ -92,3 +92,25 @@ test('a reload keeps the view and its undo', async ({ page }) => {
   await redo(page).click();
   await expect(heading(page)).toHaveText('Cart.add');
 });
+
+test('the button reacts however the step was made, every time', async ({ page }) => {
+  await walk(page);
+  const flash = (button: 'Undo' | 'Redo') => page.getByRole('button', { name: button }).locator('.flash');
+  await expect(page.locator('.flash')).toHaveCount(0);
+  const running = (button: 'Undo' | 'Redo') => flash(button).evaluate((e) => e.getAnimations().length > 0);
+
+  await page.goBack();
+  await expect(heading(page)).toHaveText('checkout');
+  expect(await running('Undo')).toBe(true);
+  await expect(flash('Redo')).toHaveCount(0);
+  await expect.poll(() => running('Undo')).toBe(false);
+
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => running('Undo')).toBe(true);
+  await page.goForward();
+  await expect.poll(() => running('Redo')).toBe(true);
+  await expect(flash('Undo')).toHaveCount(0);
+  await expect.poll(() => running('Redo')).toBe(false);
+  await redo(page).click();
+  await expect.poll(() => running('Redo')).toBe(true);
+});

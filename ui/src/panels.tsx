@@ -9,7 +9,10 @@ const DEFAULT: Widths = { left: 260, right: 380 };
 const MIN_PANEL = 150;
 /** Always left for the map. */
 const MIN_MAP = 200;
-const KEY = 'aldente-panels';
+/** A cookie, because every launch may use another port: browsers share
+ *  cookies between ports, but no other storage. */
+const COOKIE = 'aldente-panels';
+const YEAR_S = 365 * 24 * 60 * 60;
 
 /** Changes one panel's width, keeping both panels and the map usable.
  *  Example: `resized({ left: 260, right: 380 }, 'left', 9999, 1000)` is `{ left: 420, right: 380 }`. */
@@ -19,20 +22,21 @@ export function resized(widths: Widths, side: Side, width: number, page: number)
   return { ...widths, [side]: Math.min(Math.max(width, MIN_PANEL), most) };
 }
 
-/** Reads stored widths, or gives the defaults.
- *  Example: `widthsFrom(null)` is `{ left: 260, right: 380 }`. */
-export function widthsFrom(stored: string | null): Widths {
-  const [left, right] = (stored ?? '').split(',').map(Number);
+/** Reads the widths from the page's cookies, or gives the defaults.
+ *  Example: `widthsFrom('aldente-panels=300-200')` is `{ left: 300, right: 200 }`. */
+export function widthsFrom(cookies: string): Widths {
+  const stored = cookies.split('; ').find((c) => c.startsWith(`${COOKIE}=`));
+  const [left, right] = (stored?.slice(COOKIE.length + 1) ?? '').split('-').map(Number);
   return left && right ? { left, right } : DEFAULT;
 }
 
-/** The panels' widths, kept until the tab closes.
+/** The panels' widths, remembered between launches.
  *  Example: `setWidth('left', 300)`. */
 export function usePanels() {
-  const [widths, setWidths] = useState(() => widthsFrom(sessionStorage.getItem(KEY)));
+  const [widths, setWidths] = useState(() => widthsFrom(document.cookie));
   const setWidth = (side: Side, width: number) => {
     const next = resized(widths, side, width, window.innerWidth);
-    sessionStorage.setItem(KEY, `${next.left},${next.right}`);
+    document.cookie = `${COOKIE}=${Math.round(next.left)}-${Math.round(next.right)}; path=/; max-age=${YEAR_S}; samesite=strict`;
     setWidths(next);
   };
   return { widths, setWidth };

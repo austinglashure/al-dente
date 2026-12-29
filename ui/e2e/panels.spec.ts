@@ -35,6 +35,20 @@ test('dragging a border resizes its panel, and the canvas follows', async ({ pag
   await expect.poll(() => width(page, '.left')).toBe(before.left + 100);
 });
 
+test('the next launch, on another port, has the same widths', async ({ page }) => {
+  await page.goto(server.url);
+  const before = await width(page, '.left');
+  await drag(page, 'Resize the list', 70);
+  const next = await startServer('poly-mini');
+  try {
+    expect(new URL(next.url).port).not.toBe(new URL(server.url).port);
+    await page.goto(next.url);
+    expect(await width(page, '.left')).toBe(before + 70);
+  } finally {
+    next.close();
+  }
+});
+
 test('no panel can be dragged away or over the map', async ({ page }) => {
   await page.goto(server.url);
   await drag(page, 'Resize the list', 2000);

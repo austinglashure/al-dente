@@ -17,7 +17,13 @@ ul { list-style: none; margin: 0; padding: 0; }
 button { background: none; border: none; padding: 2px 0; cursor: pointer; text-align: left; color: #08519c; font: inherit; overflow-wrap: anywhere; }
 button:disabled { color: #999; cursor: default; }
 .steps { margin-right: 14px; }
-.steps button { margin-right: 8px; }
+.steps button { position: relative; overflow: hidden; margin-right: 6px; padding: 3px 10px; border: 1px solid #bbb; border-radius: 5px; background: #fff; }
+.steps button:hover:enabled { background: #eef4fa; border-color: #08519c; }
+.steps button:active:enabled { transform: translateY(1px); background: #d6e6f4; }
+.steps button:disabled { border-color: #ddd; }
+/* Fades out over the button on every undo or redo, wherever it came from. */
+.flash { position: absolute; inset: 0; background: #2171b5; opacity: 0; animation: flash 450ms ease-out; pointer-events: none; }
+@keyframes flash { from { opacity: 0.6; } }
 .selected button { font-weight: bold; }
 .muted { color: #666; }
 .mono { font-family: ui-monospace, monospace; font-size: 0.85rem; overflow-wrap: anywhere; }

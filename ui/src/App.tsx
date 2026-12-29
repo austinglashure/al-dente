@@ -84,7 +84,7 @@ export function App() {
     },
     [showCanvas, showDetails],
   );
-  const { go, undo, redo, canUndo, canRedo } = useViewHistory(show);
+  const { go, undo, redo, canUndo, canRedo, moved } = useViewHistory(show);
   const open = (id: string | null) => go((view) => openIn(view, id));
   const select = (id: string) => go(() => selectIn(id));
 
@@ -124,10 +124,12 @@ export function App() {
         <nav>
           <span className="steps">
             <button type="button" disabled={!canUndo} title="Undo (Ctrl+Z, or the browser's back)" onClick={undo}>
-              Undo
+              {moved?.by === -1 && <span key={moved.n} className="flash" />}
+              <span aria-hidden="true">←</span> Undo
             </button>
             <button type="button" disabled={!canRedo} title="Redo (Ctrl+Shift+Z, or the browser's forward)" onClick={redo}>
-              Redo
+              {moved?.by === 1 && <span key={moved.n} className="flash" />}
+              Redo <span aria-hidden="true">→</span>
             </button>
           </span>
           <button type="button" onClick={() => open(null)}>

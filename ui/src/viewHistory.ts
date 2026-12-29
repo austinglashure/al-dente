@@ -53,6 +53,8 @@ const same = (a: View, b: View) => a.module === b.module && a.selected === b.sel
 export function useViewHistory(show: (view: View) => void) {
   const [step, setStep] = useState<Step>(() => stepOf(history.state) ?? START);
   const [last, setLast] = useState(() => (stepOf(history.state) ? Math.max(step.at, Number(sessionStorage.getItem(LAST_KEY))) : 0));
+  /** The latest undo (-1) or redo (1), however it was made; `n` tells one from the next. */
+  const [moved, setMoved] = useState<{ by: -1 | 1; n: number } | null>(null);
   // Clicks can come faster than renders, so the current step is not read from state.
   const now = useRef(step);
   const busySince = useRef(-BUSY_MS);
@@ -63,6 +65,8 @@ export function useViewHistory(show: (view: View) => void) {
       const to = stepOf(e.state);
       if (!to) return;
       busySince.current = -BUSY_MS;
+      const by = to.at < now.current.at ? -1 : 1;
+      setMoved((m) => ({ by, n: (m?.n ?? 0) + 1 }));
       now.current = to;
       setStep(to);
       show(to.view);
@@ -116,5 +120,5 @@ export function useViewHistory(show: (view: View) => void) {
     return () => window.removeEventListener('keydown', onKey);
   }, [undo, redo]);
 
-  return { go, undo, redo, canUndo, canRedo };
+  return { go, undo, redo, canUndo, canRedo, moved };
 }
