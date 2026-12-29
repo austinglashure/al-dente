@@ -673,6 +673,18 @@ fn the_ui_is_served_with_a_strict_policy() {
 }
 
 #[test]
+fn the_tab_icon_is_served() {
+    let s = start("icon");
+    let host = format!("127.0.0.1:{}", s.port);
+    let (_, _, page) = get(s.port, "/", &[("Host", &host)]);
+    assert!(page.contains(r#"rel="icon""#) && page.contains("/logo.svg"));
+    let (status, head, body) = get(s.port, "/logo.svg", &[("Host", &host)]);
+    assert_eq!(status, 200);
+    assert!(head.contains("content-type: image/svg+xml"), "{head}");
+    assert!(body.contains("<svg"));
+}
+
+#[test]
 fn tokens_are_long_and_differ() {
     let a = new_token();
     assert_eq!(a.len(), 32);

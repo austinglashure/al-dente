@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Farfalle, drawn as a graph. -->
+  <rect width="32" height="32" rx="7" fill="#08519c"/>
+  <path d="M6.5 8.5v15l19-15v15z" fill="#ffd166" fill-opacity=".35" stroke="#ffd166" stroke-width="2.4" stroke-linejoin="round"/>
+  <g fill="#ffd166">
+    <circle cx="6.5" cy="8.5" r="3.2"/>
+    <circle cx="6.5" cy="23.5" r="3.2"/>
+    <circle cx="25.5" cy="8.5" r="3.2"/>
+    <circle cx="25.5" cy="23.5" r="3.2"/>
+  </g>
+  <circle cx="16" cy="16" r="4" fill="#fff"/>
+</svg>
