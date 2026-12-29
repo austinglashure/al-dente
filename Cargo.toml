@@ -49,6 +49,8 @@ lena-core = "0.3.0"
 lena-protocol = "0.3.0"
 # The store under lena-core; same version lena-core 0.3.0 uses.
 mesodb-core = "0.4.1"
+# The type lena-core returns query results in; same version it uses.
+arrow = "58.2.0"
 bench = { path = "crates/bench" }
 # dev-only
 jsonschema = { version = "0.61", default-features = false }

@@ -127,3 +127,19 @@ Matches Leña's manifest. Add the full license text as `LICENSE`, SPDX headers a
 **Amends** WPL.4's verdict for the Rust adapter, and D14's list of blockers for as long as this holds.
 
 **Ends** before Al Dente is offered for untrusted repositories: at the latest Phase 6 (vetting) or a public release. The deferred items must be fixed by then.
+
+## D17. Leña is the analyzer; Al Dente is the interface
+
+**Decision** (Austin, 2026-12-29). Leña is the source of truth for analysis, in every language including Clojure. Al Dente is the UI on top of it. Launching Al Dente is one step: it runs `lena index`, then shows the result. Anything in the UI that would expose a gap in Leña's graph is removed for now; the UI is deliberately very basic.
+
+**What follows.**
+
+- `aldente [TARGET]` (and `serve`) runs `lena index` into a store in Al Dente's cache and reads that store. Nothing is written into the repository.
+- Leña runs from its store's directory with that directory as its home, so neither the repository nor `~/.lena/lena.toml` configures it. clj-kondo then ignores the repository's `.clj-kondo` too (checked with a hook).
+- Changed files mean a full index into a fresh store, until U5 is fixed.
+- The UI has a module map, a module's functions, search, callers, callees and source. Certainty, blind spots, craters, rankings, coverage, dead code, traces and build units are gone from it. They come back as Leña can support them. One line in the UI says calls without a definition are not shown.
+- Analysis fixes go into Leña, not into Al Dente.
+
+**Amends** D13 (no staged Clojure cutover: the GUI cut over at once), D14 (gaps are not shown as blind spots in the GUI for now) and D16 (Al Dente does run `lena index`, for trusted repositories).
+
+**Open.** The other CLI commands still use Al Dente's own analyzer.

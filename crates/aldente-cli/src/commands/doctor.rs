@@ -58,8 +58,8 @@ fn diagnose(
             .iter()
             .map(|tool| tools::check(tool, path_var.as_deref(), os))
             .collect(),
-        adapters: tools::LENA_ADAPTERS
-            .iter()
+        adapters: std::iter::once(&tools::LENA)
+            .chain(tools::LENA_ADAPTERS)
             .map(|tool| {
                 let found = find(tool.name, path_var.as_deref(), home.as_deref());
                 tools::check_at(tool, found, os)

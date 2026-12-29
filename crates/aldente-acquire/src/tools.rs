@@ -52,9 +52,13 @@ pub const CLJ_KONDO: Tool = Tool {
 /// Every required tool, sorted by name.
 pub const REQUIRED: [&Tool; 2] = [&CLJ_KONDO, &GIT];
 
+/// Leña itself, which `aldente [TARGET]` runs to index a repository (D17).
+pub const LENA: Tool = lena("lena");
+
 /// Leña's language adapters, sorted by name. Optional: without one, its
 /// languages are reported as not analyzed. 0.3.0 is the first with `--manifest`.
-pub const LENA_ADAPTERS: [&Tool; 3] = [&LENA_GO, &LENA_RUST, &LENA_TREESITTER];
+pub const LENA_ADAPTERS: [&Tool; 4] = [&LENA_CLOJURE, &LENA_GO, &LENA_RUST, &LENA_TREESITTER];
+const LENA_CLOJURE: Tool = lena("lena-adapter-clojure");
 const LENA_GO: Tool = lena("lena-adapter-go");
 const LENA_RUST: Tool = lena("lena-adapter-rust");
 const LENA_TREESITTER: Tool = lena("lena-adapter-treesitter");
@@ -69,12 +73,16 @@ const fn lena(name: &'static str) -> Tool {
     }
 }
 
-/// Parses a Leña adapter's `--version` output.
+/// Parses the `--version` output of Leña or one of its adapters.
 ///
 /// Example: `"lena-adapter-go 0.3.0\n"` gives `Parsed { version: [0, 3, 0], text: "0.3.0" }`.
 fn parse_lena_version(output: &str) -> Option<Parsed> {
-    let line = first_line(output).strip_prefix("lena-adapter-")?;
-    let token = line.split_whitespace().nth(1)?;
+    let mut words = first_line(output).split_whitespace();
+    let name = words.next()?;
+    if name != "lena" && !name.starts_with("lena-adapter-") {
+        return None;
+    }
+    let token = words.next()?;
     Some(Parsed {
         version: numeric_prefix(token)?,
         text: token.to_owned(),
@@ -229,6 +237,10 @@ pub fn install_hint(tool: &Tool, os: &str) -> String {
         ("lena-adapter-go", _) => {
             "in a Leña checkout: cd lena-adapter-go && go build -o ~/.lena/bin/lena-adapter-go ./src"
         }
+        ("lena", _) => {
+            "in a Leña checkout: cargo build --release -p lena, then copy target/release/lena to ~/.lena/bin/"
+        }
+        ("lena-adapter-clojure", _) => "cargo install --locked lena-adapter-clojure",
         ("lena-adapter-rust", _) => "cargo install --locked lena-adapter-rust",
         ("lena-adapter-treesitter", _) => "cargo install --locked lena-adapter-treesitter",
         (_, "windows") => {
@@ -264,7 +276,8 @@ mod tests {
     fn parses_lena_versions() {
         let v = |s| parse_lena_version(s).map(|p| p.version);
         assert_eq!(v("lena-adapter-treesitter 0.3.0\n"), Some([0, 3, 0]));
-        assert_eq!(v("lena 0.3.0"), None);
+        assert_eq!(v("lena 0.3.0"), Some([0, 3, 0]));
+        assert_eq!(v("lens 0.3.0"), None);
     }
 
     #[test]

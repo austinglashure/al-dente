@@ -23,26 +23,30 @@ fn copy(src: &Path, dst: &Path) {
 }
 
 #[test]
-fn serve_answers_the_api_with_the_printed_token() {
+fn launching_it_indexes_with_lena_and_serves_the_result() {
     let dir = std::env::temp_dir().join(format!("aldente-cli-serve-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     copy(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/clj-mini"),
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/poly-mini"),
         &dir.join("repo"),
     );
     let repo = dir.join("repo");
     let (mut child, port, token) = start(
-        &[
-            "serve".as_ref(),
-            "--no-open".as_ref(),
-            "--json".as_ref(),
-            repo.as_os_str(),
-        ],
+        &["--no-open".as_ref(), "--json".as_ref(), repo.as_os_str()],
         &dir.join("cache"),
     );
     let ok = get(port, &token, "/api/v1/snapshot");
     assert!(ok.starts_with("HTTP/1.1 200"), "{ok}");
     assert!(ok.contains("\"aldente/snapshot/v1\""));
+    assert!(ok.contains("lena 0.3.0"), "{ok}");
+    let node = get(
+        port,
+        &token,
+        "/api/v1/node?id=python:.//py.shop.cart/checkout",
+    );
+    assert!(node.contains("Cart.add"), "{node}");
+    let source = get(port, &token, "/api/v1/source?id=clj:.//shop.core/total");
+    assert!(source.starts_with("HTTP/1.1 200"), "{source}");
     let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
     write!(
         s,
@@ -57,12 +61,47 @@ fn serve_answers_the_api_with_the_printed_token() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// `PATH` with the stand-in for Leña (`aldente-lena/examples/fake_lena.rs`)
+/// first, copied to `bin` under Leña's name.
+fn path_with_lena(bin: &Path) -> std::ffi::OsString {
+    let exe = std::env::consts::EXE_SUFFIX;
+    let target = Path::new(env!("CARGO_BIN_EXE_aldente")).parent().unwrap();
+    std::fs::create_dir_all(bin).unwrap();
+    std::fs::copy(
+        target.join("examples").join(format!("fake_lena{exe}")),
+        bin.join(format!("lena{exe}")),
+    )
+    .expect("cargo build -p aldente-lena --example fake_lena");
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::join_paths(std::iter::once(bin.into()).chain(std::env::split_paths(&path))).unwrap()
+}
+
+#[test]
+fn without_lena_it_says_how_to_get_it() {
+    let dir = std::env::temp_dir().join(format!("aldente-cli-nolena-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_aldente"))
+        .args(["--no-open", "--json"])
+        .arg(&dir)
+        .env("ALDENTE_CACHE_DIR", dir.join("cache"))
+        .env("HOME", &dir)
+        .env("USERPROFILE", &dir)
+        .env("PATH", "")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(5), "{out:?}");
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(text.contains("cargo build --release -p lena"), "{text}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Starts `aldente <args>` and reads the `serve` envelope it prints:
 /// returns the child, the port and the session token.
 fn start(args: &[&std::ffi::OsStr], cache: &Path) -> (std::process::Child, u16, String) {
     let mut child = Command::new(env!("CARGO_BIN_EXE_aldente"))
         .args(args)
         .env("ALDENTE_CACHE_DIR", cache)
+        .env("PATH", path_with_lena(&cache.with_file_name("bin")))
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()

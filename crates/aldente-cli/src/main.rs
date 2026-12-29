@@ -10,14 +10,23 @@ use clap::{Parser, Subcommand};
 
 /// Al Dente: turn a git repository into an explorable graph.
 #[derive(Debug, Parser)]
-#[command(name = "aldente", version, about, arg_required_else_help = true)]
+#[command(
+    name = "aldente",
+    version,
+    about,
+    args_conflicts_with_subcommands = true
+)]
 struct Cli {
     /// Print the result as a JSON envelope (see `aldente schema envelope`).
     #[arg(long, global = true)]
     json: bool,
 
     #[command(subcommand)]
-    command: Command,
+    command: Option<Command>,
+
+    /// Without a command: index a repository with Leña and open the GUI.
+    #[command(flatten)]
+    open: commands::serve::ServeArgs,
 }
 
 #[derive(Debug, Subcommand)]
@@ -52,7 +61,7 @@ enum Command {
     Lib(commands::lib::LibArgs),
     /// Graph measures as a table (fan, PageRank, betweenness, …).
     Metrics(commands::measures::MetricsArgs),
-    /// Start the local GUI and API (127.0.0.1 only).
+    /// The same as `aldente [TARGET]`: index with Leña and open the GUI (127.0.0.1 only).
     Serve(commands::serve::ServeArgs),
     /// Show a node with its callers and callees.
     Show(commands::show::ShowArgs),
@@ -73,7 +82,10 @@ enum Command {
 /// Example: `aldente --version` prints `aldente 0.1.0` and exits 0.
 fn main() -> std::process::ExitCode {
     let cli = Cli::parse();
-    let result = match &cli.command {
+    let Some(command) = &cli.command else {
+        return finish(commands::serve::run(&cli.open, cli.json));
+    };
+    let result = match command {
         Command::Analyze(args) => commands::analyze::run(args, cli.json),
         Command::Blindspots(args) => commands::blindspots::run(args, cli.json),
         Command::Find(args) => commands::find::run(args, cli.json),
@@ -96,6 +108,11 @@ fn main() -> std::process::ExitCode {
         Command::Units(args) => commands::units::run(args, cli.json),
         Command::LenaProbe { dir } => lena_probe(dir),
     };
+    finish(result)
+}
+
+/// The process's exit code for a command's result; says what went wrong.
+fn finish(result: anyhow::Result<aldente_model::ExitCode>) -> std::process::ExitCode {
     match result {
         Ok(code) => std::process::ExitCode::from(code.code()),
         // The reader closed early (e.g. `| head`); nothing more to say.

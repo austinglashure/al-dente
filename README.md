@@ -1,6 +1,6 @@
 # Al Dente
 
-Al Dente is a static analyzer that turns a git repository into an explorable graph of namespaces, symbols and calls. Every edge carries a certainty and a reason, and anything the analyzer cannot see through is shown as a blind spot. It runs entirely on your machine, has a CLI (every command supports `--json`) and a local web GUI, and never executes the code it analyzes. Clojure and ClojureScript come first; Bash, Go, Java, JavaScript, PHP, Python, Ruby, Rust and TypeScript are read through Leña's adapters, with calls matched by name.
+Al Dente is a local GUI for exploring a repository's modules, functions and calls, indexed by [Leña](docs/plan/13-lena-integration.md): `aldente PATH` indexes it and opens the browser. It also has an older set of CLI commands with an analyzer of its own for Clojure, described next. Every edge carries a certainty and a reason, and anything the analyzer cannot see through is shown as a blind spot. It runs entirely on your machine, has a CLI (every command supports `--json`) and a local web GUI, and never executes the code it analyzes. Clojure and ClojureScript come first; Bash, Go, Java, JavaScript, PHP, Python, Ruby, Rust and TypeScript are read through Leña's adapters, with calls matched by name.
 
 ## Status
 
@@ -11,27 +11,27 @@ Pre-alpha. Phases 0–4 are done. The `aldente` binary has `analyze`, `serve`, `
 One-time setup: install Rust with [rustup](https://rustup.rs). The pinned toolchain in `rust-toolchain.toml` is fetched automatically on first build.
 
 ```sh
+cargo run --release -- PATH|URL  # index with Leña and open the GUI (127.0.0.1)
 cargo run -- --version
 cargo run -- doctor              # checks git, clj-kondo, Leña's adapters and the cache directory
 cargo run -- units PATH|URL      # build units and source roots of a repository (URLs are cloned safely)
 cargo run -- analyze PATH|URL    # build (or reuse) the snapshot and print counts
 cargo run -- show charge! PATH    # a symbol with its callers and callees
 cargo run -- graph --format dot PATH | dot -Tsvg > g.svg
-cargo run -- serve PATH|URL      # the GUI on 127.0.0.1 (prints the URL)
 cargo run -- cache ls            # clones and snapshots in the cache
 cargo run -- schema envelope     # JSON Schema of the output envelope
 ```
 
 Command reference: `docs/cli.md`.
 
-Analysis needs `git` (2.30+) and `clj-kondo` (2026.10.26+) on `PATH`; `aldente doctor` checks both.
+The other commands need `git` (2.30+) and `clj-kondo` (2026.10.26+) on `PATH`; `aldente doctor` checks both.
 
-Other languages need Leña's adapters (0.3.0+) on `PATH` or in `~/.lena/bin`. Without one, its languages are reported as not analyzed and the rest still works. From a Leña checkout:
+The GUI needs `lena` (0.3.0+) and its adapters on `PATH` or in `~/.lena/bin`; the Clojure one needs `clj-kondo`. Without an adapter, its languages are missing and the rest still works. Use it on repositories you trust. From a Leña checkout:
 
 ```sh
 mkdir -p ~/.lena/bin
-cargo build --release -p lena-adapter-treesitter -p lena-adapter-rust
-cp target/release/lena-adapter-treesitter target/release/lena-adapter-rust ~/.lena/bin/
+cargo build --release -p lena -p lena-adapter-clojure -p lena-adapter-rust -p lena-adapter-treesitter
+cp target/release/lena target/release/lena-adapter-{clojure,rust,treesitter} ~/.lena/bin/
 (cd lena-adapter-go && go build -o ~/.lena/bin/lena-adapter-go ./src)   # may download the Go toolchain it asks for
 ```
 
@@ -53,7 +53,7 @@ npm ci                              # once
 npm run check && npm test           # type-check, lint, unit tests
 npm run build                       # rebuild ui/dist (commit it with the change)
 npx playwright install chromium     # once
-npm run e2e                         # builds the binary, then browser tests
+npm run e2e                         # builds the binary and a stand-in for lena, then browser tests
 ```
 
 Scale corpora (WP5.1; written under `target/bench/`):

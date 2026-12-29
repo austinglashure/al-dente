@@ -145,6 +145,7 @@ dependencies = [
  "aldente-acquire",
  "aldente-adapter",
  "aldente-model",
+ "arrow",
  "blake3",
  "insta",
  "lena-core",

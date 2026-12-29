@@ -1,4 +1,5 @@
-//! `aldente serve [TARGET]`: the local GUI and API on 127.0.0.1.
+//! `aldente [TARGET]` (also `aldente serve [TARGET]`): indexes the target with
+//! Leña and shows the result in the local GUI on 127.0.0.1 (D17).
 
 use std::path::{Path, PathBuf};
 
@@ -8,8 +9,8 @@ use aldente_model::{Diagnostic, Envelope, ErrorCode, ExitCode, SnapshotInfo};
 use aldente_server::{AppState, new_token, open_browser, run as serve};
 use clap::Args;
 
-use crate::commands::loaded::load;
-use crate::commands::target::{Failure, TargetArgs};
+use crate::commands::indexed;
+use crate::commands::target::{Failure, TargetArgs, open};
 use crate::output::{fail, print_json};
 
 /// Arguments for `aldente serve`.
@@ -115,17 +116,36 @@ pub fn run(args: &ServeArgs, json: bool) -> anyhow::Result<ExitCode> {
     }
 }
 
-/// Loads (or analyzes) the target, as every other command does.
+/// Opens the target and has Leña index it, unless its files are unchanged.
 ///
-/// Example: `open_target(&args)` on clj-mini gives its cached snapshot and root.
+/// Example: `open_target(&args)` on clj-mini gives Leña's graph of it and its root.
 fn open_target(target: &TargetArgs) -> Result<Served, Failure> {
-    let loaded = load(target, false)?;
+    let started = std::time::Instant::now();
+    let opened = open(target)?;
+    let snapshot = indexed::load(&opened)?;
+    if target.timings {
+        eprintln!(
+            "timings:\n  index-and-read {:.3}s",
+            started.elapsed().as_secs_f64()
+        );
+    }
     Ok(Served {
-        info: loaded.info(),
-        root: loaded.target.root.clone(),
-        extra: loaded.target.diagnostics.clone(),
-        snapshot: loaded.outcome.snapshot,
+        info: info(&snapshot),
+        root: opened.root,
+        extra: opened.diagnostics,
+        snapshot,
     })
+}
+
+/// The envelope's `snapshot` section.
+fn info(snapshot: &Snapshot) -> SnapshotInfo {
+    SnapshotInfo {
+        key: snapshot.key.clone(),
+        repo: snapshot.repo.clone(),
+        rev: snapshot.rev.clone(),
+        dirty: false,
+        analyzer: snapshot.analyzer.clone(),
+    }
 }
 
 /// Opens a snapshot file directly. The source root is the snapshot's `repo`
@@ -167,13 +187,7 @@ fn open_file(file: &Path, timings: bool) -> Result<Served, Failure> {
             .unwrap_or_else(|| PathBuf::from("."))
     };
     Ok(Served {
-        info: SnapshotInfo {
-            key: snapshot.key.clone(),
-            repo: snapshot.repo.clone(),
-            rev: snapshot.rev.clone(),
-            dirty: false,
-            analyzer: snapshot.analyzer.clone(),
-        },
+        info: info(&snapshot),
         root,
         extra: Vec::new(),
         snapshot,

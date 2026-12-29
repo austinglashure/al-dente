@@ -24,6 +24,7 @@ PY
     sed "s|$root|/repo|g" >"$root/recorded/$lang.edn"
 }
 record bash treesitter sh
+record clojure clojure clj
 record go go go
 record java treesitter java
 record javascript treesitter js

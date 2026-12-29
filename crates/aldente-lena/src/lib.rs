@@ -2,10 +2,12 @@
 //!
 //! [`adapter`] runs Leña's language adapters, [`facts`] reads what they print,
 //! [`map`] turns that into Al Dente's nodes and edges, and [`store`] keeps the
-//! finished graph. The probe proves the crates link and work.
+//! finished graph. [`index`] runs `lena index` itself and reads the store it
+//! wrote, which is what the GUI shows (D17). The probe proves the crates link and work.
 
 pub mod adapter;
 pub mod facts;
+pub mod index;
 pub mod map;
 pub mod store;
 

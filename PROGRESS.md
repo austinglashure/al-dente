@@ -80,6 +80,7 @@ Update at the end of every session: tick finished work packages, add a dated not
 - [x] WPL.7 Store cutover (hold lifted, D16)
 - [ ] WPL.8 Indexing through Leña (full indexing and `doctor` done; incremental needs the U5 fix)
 - [ ] WPL.9 Languages in the explorer (built; waiting for Austin to try it)
+- [ ] WPL.11 Leña as the analyzer behind a basic GUI (D17; built, waiting for Austin to try it)
 - [ ] WPL.10 Remove the SQLite path (Austin approves)
 - [ ] WPL.11 Milestone ML
 - [ ] WPL.12 Parity harness (needs C2–C4)
@@ -187,6 +188,10 @@ Leña enhancements (D14; Austin; not blocking; definitions in `13-lena-integrati
 
 (Newest first. `YYYY-MM-DD WPx.y: note`.)
 
+- 2026-12-29 WPL.11 (branch `feat/lena-backend`, from `feat/lena-languages`, not merged): **launching Al Dente runs `lena index` and shows its store** (D17). `aldente_lena::index` runs Leña and reads the store; `aldente-cli/src/commands/indexed.rs` decides when to index again. Tests use a stand-in `lena` (`aldente-lena/examples/fake_lena.rs`) that writes a real store from recorded facts.
+  - **Removed:** most of `ui/src`, its tests and browser tests, `elkjs`, and CI's large-graph UI step. The server's endpoints for those features remain, unused by the GUI. `ui/scripts/milestone.mjs` and `m5-walkthrough.mjs` drive the old GUI and no longer work.
+  - **Measured** on Python's standard library (6 cores, low priority): first launch 291 s, 5.4 GB peak, 4.8 GB store; next launch 15 s, 3.1 GB. This repository: 5.5 s (debug build).
+  - **Known gap:** whether to index again is decided from the files Al Dente's walker sees. A file only Leña reads (one Al Dente skips as too large, or in a virtual environment) does not trigger it, and its source is not shown.
 - 2026-12-29 WPL.5, WPL.7, WPL.8 (full indexing), WPL.9 (branch `feat/lena-languages`, from `feat/lena-store`, not merged): **nine more languages through Leña's adapters** (Bash, Go, Java, JavaScript, PHP, Python, Ruby, Rust, TypeScript). `aldente-lena`: `adapter.rs` runs a program, `facts.rs` reads its output, `map.rs` maps it. Fixture `fixtures/poly-mini` replays recorded output (`record.sh`), so CI needs no adapter.
   - **For Austin to confirm:** the adapters' output is mapped directly instead of going through `lena-core`'s ingest, which would add a second store write (about 45 s and 4 GB at the test standard).
   - **Chosen:** adapters run once per language over the whole repository (`RepoAdapter`), because they match names across units. Every call is `possible`, `name-match`. IDs use `javasrc` for Java (`java:` is reserved). Adapters are found on `PATH`, then `~/.lena/bin`; a hash of each program is in the snapshot key. New category `limited-analysis` holds per-language limits. Python virtual environments are skipped by `pyvenv.cfg`.

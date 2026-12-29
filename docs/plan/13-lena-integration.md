@@ -176,3 +176,29 @@ Each adapter was built from `~/lena` (commit 4b1124a) into a scratch directory a
   Both are code execution against anyone running `lena index` in a cloned repository. They belong in Austin's U9 PR.
 - **MesoDB:** `MesoDb::open(path)` panics on a path with no parent and writes its files (`now.idx`, `parquet/`, …) into the parent directory of the path given, not into a directory of its own.
 
+## Gaps in Leña's Clojure adapter (0.3.0, checked 2026-12-29)
+
+Leña's index of `fixtures/clj-rules` and a small test repository, compared with Al Dente's own analysis.
+
+Wrong graph:
+
+1. Namespaces with the same name in different services become one. The merged node keeps one service's file, and same-named functions collapse.
+2. Clojure and ClojureScript share one `clj:` prefix, so `app.ui` in `.clj` and in `.cljs` merge, and a macro and a function of the same name become one.
+3. Calls in `.cljc` files are recorded twice, once per language.
+4. Every definition except a macro is a function: constants, protocols, records, multimethods.
+5. A namespace clj-kondo does not know becomes a made-up `clj-kondo/unknown-namespace`.
+6. A file with a syntax error is reported as a success with no diagnostics.
+
+Missing calls:
+
+7. Calls outside a function: top-level code, `comment` blocks, `defmethod` bodies, methods inside `defrecord`, `reify` and `extend-type`, re-frame handlers.
+8. Multimethod and protocol calls stop at the multimethod or protocol function; implementations are not nodes.
+9. re-frame and Integrant dispatch by keyword.
+10. Functions looked up by name (`resolve`, `requiring-resolve`), and functions passed as arguments and called there.
+11. Java and JavaScript interop.
+
+Missing facts: which namespace requires which, private functions, tests, entry points, whether a use is a call or a reference (`(map f xs)` counts as a call to `f`).
+
+Safety: run inside a repository, it loads the project's `.clj-kondo` configuration, runs its hooks and writes a cache there (C1). Al Dente avoids this by running Leña elsewhere.
+
+Any language: re-indexing one changed file loses the calls into it from unchanged files (U5). Two stores in one directory mix, because MesoDB writes its index files beside the store. The Rust adapter linked 2 of about 19,000 calls across modules in this repository; one cause is that a crate `a-b` is defined as `a-b::` but called as `a_b::`.

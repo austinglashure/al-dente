@@ -11,6 +11,7 @@ pub mod doctor;
 pub mod find;
 pub mod graph;
 pub mod hotspots;
+pub mod indexed;
 pub mod lib;
 pub mod loaded;
 pub mod measures;

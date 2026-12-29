@@ -121,6 +121,8 @@ fn leña_adapters_are_listed_and_optional() {
     assert_eq!(
         seen,
         [
+            ("lena", "missing"),
+            ("lena-adapter-clojure", "missing"),
             ("lena-adapter-go", "ok"),
             ("lena-adapter-rust", "too-old"),
             ("lena-adapter-treesitter", "missing"),
