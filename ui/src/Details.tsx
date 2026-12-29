@@ -2,6 +2,7 @@
 // string is rendered as React text.
 
 import { isModule } from './model';
+import { Source } from './Source';
 import type { Neighbor, ShowResult } from './types';
 
 export interface Selected extends ShowResult {
@@ -51,24 +52,9 @@ export function Details({ d, onSelect, onOpen }: { d: Selected; onSelect: (id: s
       )}
       {node.signature && <pre>{node.signature}</pre>}
       {node.doc && <p className="doc">{node.doc}</p>}
+      {source && <Source key={node.id} text={source.text} first={source.first} lang={node.lang} />}
       <Links title="Callers" of={d.callers} onSelect={onSelect} />
       <Links title="Callees" of={d.callees} onSelect={onSelect} />
-      {source && (
-        <section>
-          <h3>Source</h3>
-          <pre data-testid="source">
-            {source.text
-              .replace(/\n$/, '')
-              .split('\n')
-              .map((line, i) => (
-                <div key={i}>
-                  <span className="ln">{source.first + i}</span>
-                  {line}
-                </div>
-              ))}
-          </pre>
-        </section>
-      )}
     </div>
   );
 }

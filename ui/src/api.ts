@@ -50,7 +50,7 @@ export class Api {
   node = (id: string) => this.json<ShowResult>('node', { id });
   search = (q: string) => this.json<FindResult>('search', { q, limit: 50 });
 
-  /** A function's source and the line it starts at. */
+  /** A function's source, or a module's whole file, and the line it starts at. */
   async source(id: string): Promise<{ text: string; first: number }> {
     const res = await this.get('source', { id });
     if (!res.ok) throw new Error(`no source (${res.status})`);

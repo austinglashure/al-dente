@@ -38,7 +38,16 @@ li ul { padding-left: 14px; }
 .mono { font-family: ui-monospace, monospace; font-size: 0.85rem; overflow-wrap: anywhere; }
 .doc { white-space: pre-wrap; }
 pre { background: #f6f6f6; padding: 8px; overflow: auto; font-size: 0.8rem; }
-.ln { display: inline-block; min-width: 3em; padding-right: 8px; color: #999; text-align: right; user-select: none; }
+/* As tall as the window allows, so callers and callees stay in reach. */
+.source { display: flex; max-height: 60vh; margin: 10px 0; padding: 8px 0; line-height: 1.45; }
+.ln { position: sticky; left: 0; padding: 0 10px 0 8px; background: #f6f6f6; color: #767676; text-align: right; user-select: none; }
+.hljs-comment, .hljs-quote { color: #5a6570; font-style: italic; }
+.hljs-keyword, .hljs-literal, .hljs-selector-tag { color: #b31d28; }
+.hljs-string, .hljs-regexp, .hljs-symbol, .hljs-char { color: #0a4a85; }
+.hljs-number, .hljs-built_in, .hljs-attr, .hljs-attribute, .hljs-variable { color: #005cc5; }
+.hljs-title, .hljs-name, .hljs-section { color: #6f42c1; }
+.hljs-type, .hljs-class, .hljs-meta, .hljs-tag { color: #8a4600; }
+.hljs-subst, .hljs-params { color: inherit; }
 .error { background: #fde0dd; padding: 2px 6px; margin-left: 8px; }
 @media (max-width: 800px) {
   .app { grid-template-columns: 1fr; grid-template-rows: auto 50vh auto; height: auto; }

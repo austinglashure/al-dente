@@ -244,7 +244,7 @@ mod tests {
             loc: Some(Location {
                 file: RepoPath::parse("a").unwrap(),
                 line,
-                end_line: line,
+                end_line: Some(line),
             }),
             ..Node::new(id(s))
         }

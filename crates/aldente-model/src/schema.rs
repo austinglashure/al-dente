@@ -163,7 +163,7 @@ mod tests {
         node.loc = Some(Location {
             file: crate::RepoPath::parse("main.go").unwrap(),
             line: 1,
-            end_line: 2,
+            end_line: Some(2),
         });
         let payload = GraphPayload {
             edges: vec![Edge {

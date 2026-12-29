@@ -45,6 +45,7 @@ fn a_store_gives_definitions_and_the_calls_between_them() {
     let checkout = show("python:py.shop.cart/checkout");
     let loc = checkout.node.loc.unwrap();
     assert_eq!((loc.file.as_str(), loc.line), ("py/shop/cart.py", 16));
+    assert_eq!(loc.end_line, Some(19));
     let callees: Vec<String> = checkout.callees.iter().map(|n| n.id.to_string()).collect();
     assert!(callees.contains(&"python:py.shop.cart/Cart.add".to_owned()));
     let module = show("clojure:shop.core").node;

@@ -163,3 +163,9 @@ The other CLI commands were left on Al Dente's own analyzer; D18 removed them.
 **Decision** (Austin, 2026-12-29). In the GUI, a button has no visible outline until the mouse is over it, or it reacts to what it does being triggered some other way (as Undo does when the browser's back button is used).
 
 **What follows.** Every button that does something uses the `.button` class (`ui/src/styles.css`); one that can be triggered elsewhere also shows `.flash`. So do the rows of the list on the left (folders, modules, functions, search results; Austin, same day): a folder flashes when it opens or closes, a module or function when it becomes the selected one. Callers and callees on the right do too, without a flash: clicking one replaces the list it is in. A disabled button is grey and does not react to the mouse.
+
+## D20. highlight.js colours the source
+
+**Decision** (Austin, 2026-12-29). The source view uses highlight.js, through lowlight: about 65 KB more UI. CodeMirror 6 (about 780 KB, a real viewer that stays fast on huge files) and Shiki (about 2.3 MB, VS Code's colours) were the alternatives.
+
+**What follows.** lowlight gives a tree instead of HTML, so repository text still only reaches the page as React text. A function shows all of its text and nothing around it; a module shows its whole file (for a Go package, one of its files). Text over 300,000 characters is shown without colours.

@@ -48,7 +48,7 @@ struct Symbol {
     doc: Option<String>,
     file: String,
     line: u32,
-    end_line: u32,
+    end_line: Option<u32>,
 }
 
 /// A store's symbols by entity, and its calls as `(caller, callee)`.
@@ -90,7 +90,7 @@ async fn load(path: &Path) -> Result<Loaded, IndexError> {
             doc: docs.remove(&e),
             file: files.remove(&e).unwrap_or_default(),
             line,
-            end_line: end_lines.get(&e).copied().unwrap_or(line).max(line),
+            end_line: end_lines.get(&e).map(|&end| end.max(line)),
         };
         symbols.insert(e, symbol);
     }
@@ -164,7 +164,7 @@ fn nodes_for(s: &Symbol, modules: &HashMap<&str, String>) -> Option<[Node; 2]> {
         })
     };
     let module = Node {
-        loc: Some(at(1, 1)?),
+        loc: Some(at(1, None)?),
         ..Node::new(id.clone())
     };
     if s.kind == "module" {

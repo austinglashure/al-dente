@@ -20,8 +20,8 @@ const MODULES: usize = 300;
 const DEFINITIONS: usize = 200;
 /// The most matches `/search` returns.
 const MATCHES: usize = 500;
-/// Lines shown around a definition's source.
-const CONTEXT: usize = 3;
+/// Lines shown after a definition's first one when Leña did not say where it ends.
+const UNKNOWN_END: usize = 10;
 
 /// A JSON success envelope.
 ///
@@ -114,12 +114,12 @@ pub async fn search(State(s): St, RawQuery(q): RawQuery) -> Response {
     ok(&s, "find", s.repository.graph.search(text, limit))
 }
 
-/// `GET /source?id=`: a definition's text with [`CONTEXT`] lines around it,
-/// as plain text; the `x-aldente-first-line` header says which line it starts
-/// at. Only indexed files are served, and only while unchanged; IDs are never
-/// treated as paths.
+/// `GET /source?id=`: a definition's text, or a module's whole file, as plain
+/// text; the `x-aldente-first-line` header says which line it starts at. Only
+/// indexed files are served, and only while unchanged; IDs are never treated
+/// as paths.
 ///
-/// Example: `?id=clojure:shop.core/checkout` gives lines 6–26 of `src/shop/core.clj`.
+/// Example: `?id=clojure:shop.core/total` gives line 5 of `src/shop/core.clj`.
 pub async fn source(State(s): St, RawQuery(q): RawQuery) -> Response {
     const TAG: &str = "source";
     let id = match id(&Params::parse(q.as_deref()), TAG) {
@@ -145,19 +145,26 @@ pub async fn source(State(s): St, RawQuery(q): RawQuery) -> Response {
             "the file changed since it was indexed; start aldente again",
         );
     }
-    let first = (loc.line as usize).saturating_sub(CONTEXT + 1);
-    let last = loc.end_line as usize + CONTEXT;
+    let (first, last) = if id.is_module() {
+        (1, usize::MAX)
+    } else {
+        let line = loc.line as usize;
+        (
+            line,
+            loc.end_line.map_or(line + UNKNOWN_END, |l| l as usize),
+        )
+    };
     let text: String = String::from_utf8_lossy(&bytes)
         .lines()
-        .skip(first)
-        .take(last.saturating_sub(first))
+        .skip(first.saturating_sub(1))
+        .take(last.saturating_sub(first).saturating_add(1))
         .map(|l| format!("{l}\n"))
         .collect();
     let first_line = header::HeaderName::from_static("x-aldente-first-line");
     (
         [
             (header::CONTENT_TYPE, "text/plain; charset=utf-8".to_owned()),
-            (first_line, (first + 1).to_string()),
+            (first_line, first.to_string()),
         ],
         text,
     )

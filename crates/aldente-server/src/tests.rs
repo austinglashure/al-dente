@@ -70,7 +70,7 @@ fn fixture(name: &str) -> Repository {
         loc: Some(Location {
             file: RepoPath::parse(file).unwrap(),
             line,
-            end_line,
+            end_line: Some(end_line),
         }),
         doc: Some("<script>alert(1)</script>".into()),
         ..Node::new(id(s))
@@ -234,11 +234,21 @@ fn hostile_9_host_token_and_origin_are_checked() {
 #[test]
 fn source_is_served_by_id_and_only_from_indexed_files() {
     let s = start("source");
-    let (status, head, body) = s.ok_get("/api/v1/source?id=clojure%3Aa%2Fg");
+    let (status, head, body) = s.ok_get("/api/v1/source?id=clojure%3Aa%2Ff");
     assert_eq!(status, 200);
     assert!(head.contains("content-type: text/plain"), "{head}");
-    assert!(head.contains("x-aldente-first-line: 5"), "{head}");
-    assert_eq!(body, "  [x]\n  (g x))\n\n(defn g [x] x)\n");
+    assert!(head.contains("x-aldente-first-line: 3"), "{head}");
+    assert_eq!(
+        body,
+        "(defn f\n  \"<script>alert(1)</script>\"\n  [x]\n  (g x))\n"
+    );
+    // A module is its whole file.
+    let (_, head, body) = s.ok_get("/api/v1/source?id=clojure%3Aa");
+    assert!(head.contains("x-aldente-first-line: 1"), "{head}");
+    assert_eq!(
+        body,
+        std::fs::read_to_string(s.root.join("src/a.clj")).unwrap()
+    );
     for crafted in [
         "src%2Fa.clj",
         "secret.txt",

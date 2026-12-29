@@ -23,7 +23,9 @@ pub enum NodeKind {
 pub struct Location {
     pub file: RepoPath,
     pub line: u32,
-    pub end_line: u32,
+    /// Left out when Leña does not say: its Tree-sitter adapter up to 0.3.0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_line: Option<u32>,
 }
 
 /// A module or a definition. Optional fields are left out when unknown.

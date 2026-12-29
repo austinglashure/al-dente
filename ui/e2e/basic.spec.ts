@@ -25,7 +25,12 @@ test('modules of every language, then a function with its calls and source', asy
   await listed(page, 'python:py.shop.cart/checkout').click();
   const details = page.getByTestId('details');
   await expect(details).toContainText('py/shop/cart.py:16');
-  await expect(page.getByTestId('source')).toContainText('def checkout(cart):');
+  // The whole function and nothing else, coloured.
+  const code = page.getByTestId('source').locator('code');
+  await expect(code).toHaveText('def checkout(cart):\n    cart.add("a")\n    cart.add("b")\n    return close(cart)', { useInnerText: true });
+  await expect(page.getByTestId('source').locator('.ln')).toHaveText('16\n17\n18\n19', { useInnerText: true });
+  const colour = (e: Element) => getComputedStyle(e).color;
+  expect(await code.locator('.hljs-keyword').first().evaluate(colour)).not.toBe(await code.evaluate(colour));
   await details.getByTestId('callees').getByRole('button', { name: 'Cart.add' }).click();
   await expect(details.locator('h2')).toHaveText('Cart.add');
   await expect(details.getByTestId('callers')).toContainText('checkout');
@@ -33,6 +38,16 @@ test('modules of every language, then a function with its calls and source', asy
   await page.getByRole('button', { name: 'All modules' }).click();
   await expect(listed(page, 'go:main')).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test('a module shows its whole file', async ({ page }) => {
+  await page.goto(server.url);
+  await openFolders(page);
+  await listed(page, 'python:py.shop.cart').click();
+  const source = page.getByTestId('source');
+  await expect(source).toContainText('def validate(item):');
+  await expect(source).toContainText('checkout(Cart())');
+  await expect(source.locator('.ln')).toContainText(/^1\n2\n/);
 });
 
 test('search finds a function anywhere and opens its module', async ({ page }) => {

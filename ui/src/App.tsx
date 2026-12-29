@@ -70,8 +70,8 @@ export function App() {
       if (id === null) return setSelected(null);
       try {
         const d = await api.node(id);
-        // A definition without readable source is still worth showing.
-        const source = isModule(d.node) ? null : await api.source(id).catch(() => null);
+        // A node without readable source is still worth showing.
+        const source = await api.source(id).catch(() => null);
         if (turn !== latest.current.details) return;
         setSelected({ ...d, source });
         const above = foldersOf(d.node.loc?.file ?? '');
