@@ -34,8 +34,8 @@ function Links({ title, of, module, onSelect }: { title: string; of: Neighbor[];
 }
 
 /** The right panel.
- *  Example: `<Details d={selected} onSelect={select} onOpen={open} />`. */
-export function Details({ d, onSelect, onOpen }: { d: Selected; onSelect: (id: string) => void; onOpen: (id: string) => void }) {
+ *  Example: `<Details d={selected} openModule={null} onSelect={select} onOpen={open} />`. */
+export function Details({ d, openModule, onSelect, onOpen }: { d: Selected; /** The module on the map, or null for all of them. */ openModule: string | null; onSelect: (id: string) => void; onOpen: (id: string) => void }) {
   const { node, source } = d;
   const file = node.loc?.file;
   // The path says a module's name and language too, unless it is a Go package of many files.
@@ -49,9 +49,9 @@ export function Details({ d, onSelect, onOpen }: { d: Selected; onSelect: (id: s
           {!isModule(node) && `:${node.loc?.line}`}
         </p>
       )}
-      {isModule(node) && (
-        <button type="button" className="button" onClick={() => onOpen(node.id)}>
-          Show its functions
+      {openModule !== moduleOf(node.id) && (
+        <button type="button" className="button" onClick={() => onOpen(moduleOf(node.id))}>
+          {isModule(node) ? 'Show its functions' : 'Show on the map'}
         </button>
       )}
       {node.signature && <pre>{node.signature}</pre>}

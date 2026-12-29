@@ -27,7 +27,7 @@ test('the tree stays when a function or module is opened', async ({ page }) => {
   await page.goto(server.url);
   await openFolders(page);
   await arrow(page, 'cart.py').click();
-  await listed(page, 'python:py.shop.cart/checkout').click();
+  await listed(page, 'python:py.shop.cart/checkout').dblclick();
   await expect(page.getByTestId('open-module')).toContainText('py.shop.cart');
   await expect(listed(page, 'python:py.shop.cart/checkout')).toBeVisible();
   await expect(listed(page, 'go:main')).toBeVisible();
@@ -57,4 +57,26 @@ test('a function selected elsewhere is opened and scrolled to in the tree', asyn
   await page.waitForTimeout(300);
   await expect(listed(page, 'typescript:web.till')).toBeInViewport();
   await expect(page.getByRole('searchbox')).toBeInViewport();
+});
+
+test('selecting never changes the map, only what is marked on it', async ({ page }) => {
+  await page.goto(server.url);
+  await openFolders(page);
+  const map = page.getByTestId('canvas');
+  const modules = await map.getAttribute('data-nodes');
+  await arrow(page, 'cart.py').click();
+  await listed(page, 'python:py.shop.cart/checkout').click();
+  await expect(page.getByTestId('details').locator('h2')).toHaveText('checkout');
+  await expect(map).toHaveAttribute('data-marked', 'python:py.shop.cart');
+  await expect(map).toHaveAttribute('data-nodes', modules ?? '');
+  await expect(page.getByTestId('open-module')).toHaveCount(0);
+
+  await listed(page, 'python:py.shop.cart/checkout').dblclick();
+  await expect(page.getByTestId('open-module')).toContainText('py.shop.cart');
+  await expect(map).toHaveAttribute('data-marked', 'python:py.shop.cart/checkout');
+  // Neither a module nor a function of another one leaves the open module.
+  await listed(page, 'go:main').click();
+  await expect(page.getByTestId('details').locator('h2')).toHaveText('main');
+  await expect(page.getByTestId('open-module')).toContainText('py.shop.cart');
+  await expect(map).not.toHaveAttribute('data-marked', /./);
 });

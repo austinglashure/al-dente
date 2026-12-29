@@ -27,9 +27,7 @@ test('what is selected elsewhere is shown in the tree', async ({ page }) => {
   await page.goto(server.url);
   await page.getByRole('searchbox').fill('rate');
   await listed(page, 'rust:till::tax/rate').click();
-  await expect(page.getByTestId('open-module')).toBeVisible();
   await page.getByRole('searchbox').fill('');
-  await page.getByRole('button', { name: 'All modules' }).click();
   await expect(listed(page, 'rust:till::tax')).toBeVisible();
   await expect(listed(page, 'typescript:web.till')).toHaveCount(0);
 

@@ -11,20 +11,21 @@ interface Props {
   graph: CanvasGraph;
   /** Changes whenever the graph does; a redraw follows. */
   version: number;
-  selected: string | null;
+  /** The node that stands out, with its calls. */
+  marked: string | null;
   onSelect: (id: string) => void;
   onOpen: (id: string) => void;
 }
 
-/** Draws `graph`: click selects, double-click opens, and the selection's
- *  calls stand out.
- *  Example: `<GraphView graph={g} version={1} selected={null} onSelect={…} onOpen={…} />`. */
-export function GraphView({ graph, version, selected, onSelect, onOpen }: Props) {
+/** Draws `graph`: click selects, double-click opens, and the marked
+ *  node's calls stand out.
+ *  Example: `<GraphView graph={g} version={1} marked={null} onSelect={…} onOpen={…} />`. */
+export function GraphView({ graph, version, marked, onSelect, onOpen }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const sigma = useRef<Sigma<NodeAttrs, EdgeAttrs> | null>(null);
-  const now = useRef({ selected, onSelect, onOpen });
+  const now = useRef({ marked, onSelect, onOpen });
   useLayoutEffect(() => {
-    now.current = { selected, onSelect, onOpen };
+    now.current = { marked, onSelect, onOpen };
   });
 
   useEffect(() => {
@@ -35,9 +36,9 @@ export function GraphView({ graph, version, selected, onSelect, onOpen }: Props)
       labelRenderedSizeThreshold: 4,
       zoomToSizeRatioFunction: zoomSizeRatio,
       defaultDrawNodeLabel: drawLabelWithHalo,
-      nodeReducer: (id, a) => ({ ...a, highlighted: id === now.current.selected }),
+      nodeReducer: (id, a) => ({ ...a, highlighted: id === now.current.marked }),
       edgeReducer: (key, a) => {
-        const at = now.current.selected;
+        const at = now.current.marked;
         return at !== null && graph.extremities(key).includes(at) ? { ...a, color: '#08519c', zIndex: 1 } : a;
       },
     });
@@ -59,7 +60,7 @@ export function GraphView({ graph, version, selected, onSelect, onOpen }: Props)
 
   useEffect(() => {
     sigma.current?.refresh();
-  }, [version, selected]);
+  }, [version, marked]);
 
-  return <div ref={container} className="canvas" data-testid="canvas" data-nodes={graph.order} data-edges={graph.size} />;
+  return <div ref={container} className="canvas" data-testid="canvas" data-nodes={graph.order} data-edges={graph.size} data-marked={marked ?? undefined} />;
 }

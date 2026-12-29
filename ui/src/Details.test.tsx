@@ -5,7 +5,7 @@ import { Details, type Selected } from './Details';
 afterEach(cleanup);
 const near = (id: string) => ({ id, name: id.slice(id.indexOf('/') + 1) });
 const show = (node: Selected['node'], callers: Selected['callers']) => {
-  render(<Details d={{ node, callers, callees: [], source: null }} onSelect={() => undefined} onOpen={() => undefined} />);
+  render(<Details d={{ node, callers, callees: [], source: null }} openModule={null} onSelect={() => undefined} onOpen={() => undefined} />);
   return [...screen.getByTestId('callers').querySelectorAll('li')].map((li) => [li.querySelector('button')?.textContent, li.querySelector('.elsewhere')?.textContent]);
 };
 
@@ -25,7 +25,7 @@ test("a module's callers are modules, so there is nothing to tell apart", () => 
 });
 
 const text = (node: Selected['node']) => {
-  render(<Details d={{ node, callers: [], callees: [], source: null }} onSelect={() => undefined} onOpen={() => undefined} />);
+  render(<Details d={{ node, callers: [], callees: [], source: null }} openModule={null} onSelect={() => undefined} onOpen={() => undefined} />);
   const said = [...screen.getByTestId('details').querySelectorAll('h2, p')].map((e) => e.textContent);
   cleanup();
   return said;

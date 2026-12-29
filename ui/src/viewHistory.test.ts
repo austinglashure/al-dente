@@ -3,9 +3,9 @@ import { openIn, selectIn, stepOf } from './viewHistory';
 
 const map = { module: null, selected: null };
 
-test('selecting a function shows its module; selecting a module shows the map', () => {
-  expect(selectIn('go:main/run')).toEqual({ module: 'go:main', selected: 'go:main/run' });
-  expect(selectIn('go:util')).toEqual({ module: null, selected: 'go:util' });
+test('selecting leaves the map as it is', () => {
+  expect(selectIn(map, 'go:main/run')).toEqual({ module: null, selected: 'go:main/run' });
+  expect(selectIn({ module: 'go:main', selected: 'go:main/run' }, 'go:util')).toEqual({ module: 'go:main', selected: 'go:util' });
 });
 
 test('opening a module keeps the selection', () => {

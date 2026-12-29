@@ -2,7 +2,6 @@
 // back and forward buttons, ours and the keyboard all do the same thing.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { moduleOf } from './model';
 
 /** What is on screen. */
 export interface View {
@@ -24,11 +23,10 @@ const LAST_KEY = 'aldente-last-step';
  *  so that holding the key cannot run past the first view and off the page. */
 const BUSY_MS = 300;
 
-/** Selects a node where it can be seen: a function in its module, a module on the map.
- *  Example: `selectIn('go:main/run')` opens `go:main`. */
-export function selectIn(id: string): View {
-  const module = moduleOf(id);
-  return { module: module === id ? null : module, selected: id };
+/** Selects a node and leaves the map as it is.
+ *  Example: `selectIn({ module: null, selected: null }, 'go:main/run')` stays on the map of all modules. */
+export function selectIn(view: View, id: string): View {
+  return { ...view, selected: id };
 }
 
 /** Opens a module, or the map for null, and keeps the selection.

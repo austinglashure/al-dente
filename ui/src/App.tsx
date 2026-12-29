@@ -6,7 +6,7 @@ import { Api, initToken } from './api';
 import { Details, type Selected } from './Details';
 import { GraphView } from './GraphView';
 import { layout } from './layout';
-import { fill, isModule, moduleOf, newGraph, positions, type Positions } from './model';
+import { fill, markFor, moduleOf, newGraph, positions, type Positions } from './model';
 import { FolderRows, NodeRow, type Outline } from './NodeList';
 import { Border, usePanels } from './panels';
 import { foldersOf, tree } from './tree';
@@ -133,7 +133,7 @@ export function App() {
   );
   const { go, undo, redo, canUndo, canRedo, moved } = useViewHistory(show);
   const open = (id: string | null) => go((view) => openIn(view, id));
-  const select = (id: string) => go(() => selectIn(id));
+  const select = (id: string) => go((view) => selectIn(view, id));
 
   const search = (q: string) => {
     setQuery(q);
@@ -156,7 +156,7 @@ export function App() {
     });
   const toggleModule = (id: string) => (opened.has(id) ? toggle(id) : void openModule(id));
   const root = useMemo(() => tree(modules.nodes), [modules]);
-  const actions = { selected: selected?.node.id ?? null, onSelect: select, onOpen: (n: GNode) => isModule(n) && open(n.id) };
+  const actions = { selected: selected?.node.id ?? null, onSelect: select, onOpen: (n: GNode) => open(moduleOf(n.id)) };
   const what = module === null ? 'modules' : 'functions';
   return (
     <div className="app" style={{ '--left': `${widths.left}px`, '--right': `${widths.right}px` } as CSSProperties}>
@@ -196,13 +196,13 @@ export function App() {
             </span>
           )}
         </nav>
-        <GraphView graph={graph} version={version} selected={selected?.node.id ?? null} onSelect={select} onOpen={(id) => id === moduleOf(id) && open(id)} />
+        <GraphView graph={graph} version={version} marked={markFor(graph, selected?.node.id ?? null)} onSelect={select} onOpen={(id) => open(moduleOf(id))} />
       </main>
       <aside className="right">
         {selected ? (
-          <Details d={selected} onSelect={select} onOpen={open} />
+          <Details d={selected} openModule={module} onSelect={select} onOpen={open} />
         ) : (
-          <p className="muted">Click a module or function to see its callers, callees and source. Double-click a module to see its functions.</p>
+          <p className="muted">Click a module or function to see its callers, callees and source. Double-click it to see its module on the map.</p>
         )}
       </aside>
     </div>

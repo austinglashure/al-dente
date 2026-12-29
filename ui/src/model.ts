@@ -38,6 +38,13 @@ export function moduleOf(id: string): string {
   return slash < 0 ? id : id.slice(0, slash);
 }
 
+/** The node to mark for what is selected: itself, or else its module, or null if neither is there.
+ *  Example: on the map of all modules, `markFor(g, 'go:main/run')` is `'go:main'`. */
+export function markFor(g: CanvasGraph, selected: string | null): string | null {
+  if (selected === null) return null;
+  return [selected, moduleOf(selected)].find((id) => g.hasNode(id)) ?? null;
+}
+
 /** Where nodes are on the canvas, by ID. */
 export type Positions = Map<string, { x: number; y: number }>;
 

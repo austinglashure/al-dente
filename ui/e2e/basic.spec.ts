@@ -50,12 +50,15 @@ test('a module shows its whole file', async ({ page }) => {
   await expect(source.locator('.ln')).toContainText(/^1\n2\n/);
 });
 
-test('search finds a function anywhere and opens its module', async ({ page }) => {
+test('search finds a function anywhere; its module opens on request', async ({ page }) => {
   await page.goto(server.url);
   await page.getByRole('searchbox').fill('rate');
   await listed(page, 'rust:till::tax/rate').click();
-  await expect(page.getByTestId('open-module')).toContainText('till::tax');
   await expect(page.getByTestId('details').locator('h2')).toHaveText('rate');
+  await expect(page.getByTestId('open-module')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show on the map' }).click();
+  await expect(page.getByTestId('open-module')).toContainText('till::tax');
+  await expect(page.getByRole('button', { name: 'Show on the map' })).toHaveCount(0);
 });
 
 test('it fits a phone', async ({ page }) => {

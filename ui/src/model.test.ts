@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { fill, moduleOf, newGraph, positions } from './model';
+import { fill, markFor, moduleOf, newGraph, positions } from './model';
 
 test('the canvas shows the nodes and calls it was given, and only those', () => {
   const g = newGraph();
@@ -31,4 +31,14 @@ test('nodes come back to where they were', () => {
   fill(g, { nodes: [], edges: [], truncated: false });
   fill(g, { nodes, edges: [], truncated: false }, before);
   expect(positions(g)).toEqual(before);
+});
+
+test('what is selected is marked on the map, or else its module', () => {
+  const g = newGraph();
+  g.addNode('go:a', { label: '', x: 0, y: 0, size: 1, color: '' });
+  g.addNode('go:b/run', { label: '', x: 0, y: 0, size: 1, color: '' });
+  expect(markFor(g, 'go:b/run')).toBe('go:b/run');
+  expect(markFor(g, 'go:a/run')).toBe('go:a');
+  expect(markFor(g, 'go:c/run')).toBeNull();
+  expect(markFor(g, null)).toBeNull();
 });
