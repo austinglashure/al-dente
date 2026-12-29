@@ -1,654 +1,130 @@
-// The GUI: a canvas with a breadcrumb of what is open, a node list, search
-// and toggles, and a details panel with tools. Every repository string is
-// rendered as React text.
+// The GUI: a map of modules, a module's functions, search, and details of
+// what is selected. It shows what Leña's graph holds and nothing more (D17).
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Api, initToken } from './api';
-import { libraryHighlight } from './crater';
-import { CraterView, type CraterRequest } from './CraterView';
-import { Details, type NodeFacts, type Tools } from './Details';
+import { Details, type Selected } from './Details';
 import { GraphView } from './GraphView';
-import { CycleList } from './Hotspots';
-import { RankingList } from './RankingList';
-import { OverlayControls, useReports, useStyler } from './Overlays';
-import type { Metric, OverlayKind } from './overlay';
-import { CanvasBar } from './CanvasBar';
-import { LeftPanel } from './LeftPanel';
-import { LibraryPanel } from './Libraries';
-import { EdgeSites } from './EdgeSites';
-import { SourcePanel } from './SourcePanel';
-import { HelpDialog } from './HelpDialog';
-import { TraceDialog } from './TraceDialog';
-import { remaining, type Attachable, type Expansions } from './expansion';
-import { FilterPanel } from './FilterPanel';
-import { NO_FILTERS, passes, type Filters } from './filters';
-import { useCanvasOps, type Crumb } from './useCanvasOps';
-import { useDirectoryTree } from './useDirectoryTree';
-import { useKeyboard } from './useKeyboard';
-import { useRepoInfo } from './useRepoInfo';
-import { useSelection } from './useSelection';
-import { useWorkspace } from './useWorkspace';
-import type { Op } from './workspace';
-import { layout, layoutPending, layoutRuns } from './layout';
-import { edgeShown, hidden, isAggregate, labelFor, newGraph, type HideOptions, type Levels } from './model';
-import { metricValues, nodeMeasures } from './overlay';
-import { Splitter, usePanels } from './panels';
-import type { GEdge, GNode, LibraryUsage, Payload } from './types';
-import { dirMembers } from './tree';
-import { type Point } from './treePlace';
-import { refoldCanvas } from './refold';
-import { loadViewPrefs, saveViewPrefs, type View } from './viewPrefs';
-import { loadSizePrefs, saveSizePrefs, type SizePrefs } from './sizePrefs';
-import { SizeControls } from './SizeControls';
-import { symbolsOnly } from './symbolMap';
+import { layout } from './layout';
+import { fill, isModule, moduleOf, newGraph } from './model';
+import type { GNode, Payload } from './types';
 
 /** The app. */
 export function App() {
   const api = useMemo(() => new Api(initToken()), []);
   const graph = useMemo(() => newGraph(), []);
   const [version, setVersion] = useState(0);
-  const [crumbs, setCrumbState] = useState<Crumb[]>([]);
-  // The breadcrumb as of the last change, read by steps replayed back to back
-  // (before React re-renders); `crumbs` mirrors it for drawing.
-  const crumbsRef = useRef<Crumb[]>([]);
-  const setCrumbs = useCallback((c: Crumb[]) => {
-    crumbsRef.current = c;
-    setCrumbState(c);
-  }, []);
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
-  // Nodes marked by box select, for Hide and Keep only.
-  const [marked, setMarked] = useState<Set<string>>(() => new Set());
-  const [wantMetrics, setWantMetrics] = useState(false);
+  const [shown, setShown] = useState<Payload>({ nodes: [], edges: [], truncated: false });
+  /** The open module, or null on the map of all modules. */
+  const [module, setModule] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Selected | null>(null);
+  const [query, setQuery] = useState('');
+  const [found, setFound] = useState<GNode[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fail = useCallback((e: unknown) => setError(e instanceof Error ? e.message : String(e)), []);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [hide, setHide] = useState<HideOptions>({ hideTests: false, hideExternals: true, hideInterop: false, hideCore: false });
-  const [panels, setPanels] = usePanels();
-  const [levels, setLevels] = useState<Levels>({ certain: true, likely: true, possible: true });
-  const [initialPrefs] = useState(loadViewPrefs);
-  const [view, setView] = useState<View>(initialPrefs.view);
-  const [top, setTop] = useState(initialPrefs.top);
-  useEffect(() => saveViewPrefs({ view, top }), [view, top]);
-  const [sizes, setSizes] = useState<SizePrefs>(loadSizePrefs);
-  useEffect(() => saveSizePrefs(sizes), [sizes]);
-  const { units, namespaceCount, spots, libs } = useRepoInfo(api, fail);
-  const { tree, treeRef, collapsed, setCollapsed, collapsedRef, toggleDir, adoptTree } = useDirectoryTree(api, view, fail);
-  const [crater, setCrater] = useState<CraterRequest | null>(null);
-  const [traceOpen, setTraceOpen] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false);
-  const [libUsage, setLibUsage] = useState<LibraryUsage | null>(null);
-  // No overlay by default (Austin, 2026-12-01): nodes are coloured by kind.
-  const [overlay, setOverlay] = useState<OverlayKind>('none');
-  const [sizeBy, setSizeBy] = useState<Metric | null>(null);
-  const [colorBy, setColorBy] = useState<Metric | null>(null);
-  // Read at load time, so the root views (and the effect that loads the
-  // first one) do not change identity when these do.
-  const topRef = useRef(top);
-  const namespaceCountRef = useRef(namespaceCount);
-  useLayoutEffect(() => {
-    topRef.current = top;
-    namespaceCountRef.current = namespaceCount;
-  }, [top, namespaceCount]);
+  // Answers can arrive out of order; only the latest request of a kind counts.
+  const latest = useRef({ canvas: 0, details: 0, search: 0 });
 
-  // End-to-end tests read node positions from here.
-  useEffect(() => {
-    (window as unknown as { aldenteCanvas?: unknown }).aldenteCanvas = graph;
-  }, [graph]);
-
-  const redraw = useCallback(() => setVersion((v) => v + 1), []);
-  // A ref, so callbacks that read the levels keep their identity and do not
-  // re-trigger effects (such as the initial load) when a toggle changes.
-  const levelsRef = useRef(levels);
-  useLayoutEffect(() => {
-    levelsRef.current = levels;
-  }, [levels]);
-  const edgeVisible = useCallback(
-    (key: string) => graph.hasEdge(key) && edgeShown(graph.getEdgeAttribute(key, 'edge'), levelsRef.current),
-    [graph, levelsRef],
-  );
-  const relayout = useCallback(() => layout(graph, redraw, edgeVisible), [graph, redraw, edgeVisible]);
-  // Aggregates expanded in place on the current canvas.
-  const expansions = useMemo<Expansions>(() => new Map(), []);
-  // The canvas renderer, detached while a batch of changes is applied.
-  const renderer = useRef<Attachable | null>(null);
-  // Set once the first canvas is drawn; slow reports wait for it.
-  const [firstShown, setFirstShown] = useState(false);
-  const reports = useReports(api, overlay, wantMetrics || sizeBy !== null || colorBy !== null || filters.measures.length > 0, fail, firstShown);
-  /** A node's value for a measure, for the filter panel's minimums. */
-  const measureOf = useMemo(() => {
-    const { metrics } = reports;
-    const byMetric = new Map(filters.measures.map((m) => [m.metric, metrics ? metricValues(metrics, m.metric as Metric) : new Map<string, number>()]));
-    return (metric: string, id: string): number | undefined => byMetric.get(metric)?.get(id);
-  }, [reports, filters.measures]);
-
-  /** The three root views: units (the default), every namespace, and the busiest symbols. */
-  const roots = useMemo(() => {
-    const fitted = ({ data, warnings }: { data: Payload; warnings: { code: string }[] }) => {
-      if (data.truncated) setNotice('The graph was too large and has been truncated.');
-      else if (warnings.some((w) => w.code === 'coarser') && data.aggregated)
-        setNotice(`Showing the ${data.aggregated.level} level to stay within the size limit.`);
-      return data;
-    };
-    return {
-      units: { label: 'Repository', load: () => api.graph().then(fitted) } as Crumb,
-      namespaces: {
-        label: 'All namespaces',
-        load: () =>
-          api.treeGraph([...collapsedRef.current], topRef.current).then(({ data }) => {
-            if (data.truncated) {
-              const shown = data.nodes.filter((n) => n.kind === 'namespace').length;
-              const total = namespaceCountRef.current;
-              const of = total === null ? '' : ` of ${total}`;
-              setNotice(`Showing the ${shown} busiest${of} namespaces (most calls in and out).`);
-            }
-            return data;
-          }),
-      } as Crumb,
-      symbols: {
-        label: 'Symbols',
-        load: () =>
-          api.symbolGraph(topRef.current).then(({ data }) => {
-            if (data.truncated) setNotice(`Showing the ${topRef.current} busiest symbols (most calls in and out).`);
-            return symbolsOnly(data);
-          }),
-      } as Crumb,
-    };
-  }, [api, collapsedRef]);
-
-
-
-  const { show, openOnCanvas, expandHere, collapseHere, drop, neighbors, focusOn } = useCanvasOps({
-    api,
-    graph,
-    renderer,
-    expansions,
-    crumbsRef,
-    setCrumbs,
-    setFirstShown,
-    setError,
-    fail,
-    relayout,
-    redraw,
-    edgeVisible,
-  });
-
-  // Positions nodes had before a fold, so unfolding brings them back.
-  const remembered = useRef(new Map<string, Point>());
-  /** Reloads the namespace map after a fold or unfold without moving the
-   *  picture: nodes that stay keep their place, a folded directory sits at
-   *  the centre of what it replaced, and unfolded members return where they
-   *  were. No layout runs. */
-  const refold = useCallback(
-    (): Promise<void> =>
-      roots.namespaces
-        .load()
-        .then((p) => {
-          refoldCanvas(graph, renderer.current, expansions, p, (dir) => (tree ? dirMembers(tree, dir) : new Set<string>()), remembered.current);
-          setError(null);
-          redraw();
-        })
-        .catch(fail),
-    [roots, graph, tree, expansions, redraw, fail],
-  );
-  // A new Top value reloads the namespace map; a folded or unfolded
-  // directory refolds it in place. Neither on the first render, which the
-  // first-view effect loads.
-  const mounted = useRef(false);
-  useEffect(() => {
-    if (!mounted.current) return;
-    if (view !== 'units') void show(roots[view], []);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [top]);
-  useEffect(() => {
-    if (!mounted.current) {
-      mounted.current = true;
-      return;
-    }
-    if (view !== 'namespaces') return;
-    // Drilled into something: go back to the map, as before.
-    if (crumbsRef.current.length > 1) void show(roots.namespaces, []);
-    else void refold();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [collapsed]);
-
-
-
-  const { selected, details, source, siteView, edgeSel, editorNote, unitLinks, select, deselect, showSite, selectEdge, setEdgeSel, setEditorNote } = useSelection(
-    api,
-    graph,
-    treeRef,
-    fail,
-  );
-
-
-  /** Performs one workspace step on the canvas (the workspace logs it). */
-  const apply = useCallback(
-    async (op: Op): Promise<void> => {
-      switch (op.op) {
-        case 'view':
-          setView(op.view);
-          setNotice(null);
-          return show(roots[op.view], []);
-        case 'open':
-          return openOnCanvas(op.id);
-        case 'focus':
-          return focusOn(op.id);
-        case 'expand':
-          return expandHere(op.id);
-        case 'collapse':
-          return collapseHere(op.id);
-        case 'neighbors':
-          return neighbors(op.id);
-        case 'hide':
-          return drop(op.ids);
-        case 'keep': {
-          const keep = new Set(op.ids);
-          return drop(graph.filterNodes((id) => !keep.has(id)));
-        }
-        case 'pin':
-          if (graph.hasNode(op.id)) graph.setNodeAttribute(op.id, 'pinned', op.on);
-          redraw();
-          return;
-        case 'filters':
-          setFilters(op.filters);
-          redraw();
-          return;
-        case 'quick':
-          setHide(op.hide);
-          redraw();
-          return;
-        case 'back': {
-          const c = crumbsRef.current[op.to];
-          return c ? show(c, crumbsRef.current.slice(0, op.to)) : undefined;
-        }
-        case 'cycle':
-          return show({ label: `cycle of ${op.ids.length}`, load: () => api.subgraph(op.ids) }, crumbsRef.current);
+  /** Shows a module's functions, or the map of modules. */
+  const open = useCallback(
+    async (id: string | null) => {
+      const turn = ++latest.current.canvas;
+      try {
+        const payload = await (id === null ? api.modules() : api.functions(id));
+        if (turn !== latest.current.canvas) return;
+        fill(graph, payload);
+        setShown(payload);
+        setModule(id);
+        setError(null);
+        setVersion((v) => v + 1);
+        layout(graph, () => setVersion((v) => v + 1));
+      } catch (e) {
+        fail(e);
       }
     },
-    [api, graph, roots, show, openOnCanvas, focusOn, expandHere, collapseHere, neighbors, drop, redraw],
+    [api, graph, fail],
   );
 
-  const ws = useWorkspace({
-    graph,
-    expansions,
-    renderer,
-    apply,
-    capture: () => ({ crumbs: crumbsRef.current, filters, hide, view }),
-    restore: (e: { crumbs: Crumb[]; filters: Filters; hide: HideOptions; view: View }) => {
-      setCrumbs(e.crumbs);
-      setFilters(e.filters);
-      setHide(e.hide);
-      setView(e.view);
+  const select = useCallback(
+    async (id: string) => {
+      const turn = ++latest.current.details;
+      // Decided now: by the time the answer is here, a double-click may have
+      // opened the module this was a click on.
+      const elsewhere = !graph.hasNode(id);
+      try {
+        const d = await api.node(id);
+        // A definition without readable source is still worth showing.
+        const source = isModule(d.node) ? null : await api.source(id).catch(() => null);
+        if (turn !== latest.current.details) return;
+        setSelected({ ...d, source });
+        setError(null);
+        if (elsewhere) await open(isModule(d.node) ? null : moduleOf(id));
+      } catch (e) {
+        fail(e);
+      }
     },
-    redraw,
-    onNotice: setNotice,
-    version,
-  });
-  const run = ws.run;
-  const startWorkspace = ws.start;
-  const fromUrl = ws.fromUrl;
+    [api, graph, open, fail],
+  );
 
-  // The first view: the workspace in the URL if there is one, else the
-  // remembered root view.
   const started = useRef(false);
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    void fromUrl().then((found) => {
-      if (!found) return show(roots[initialPrefs.view], []).then(() => startWorkspace({ op: 'view', view: initialPrefs.view }));
-    });
-  }, [fromUrl, show, roots, initialPrefs, startWorkspace]);
+    void open(null);
+  }, [open]);
 
-  const open = useCallback(
-    (n: GNode) => {
-      void run({ op: 'open', id: n.id }).then(() => select(n.id));
-    },
-    [run, select],
-  );
-
-  const follow = useCallback(
-    (id: string) => {
-      const go = graph.hasNode(id) ? Promise.resolve() : run({ op: 'neighbors', id });
-      void go.then(() => select(id));
-    },
-    [graph, run, select],
-  );
-
-  /** Shows a call site's line in context. */
-
-  /** Every other node of the same kind and subkind on the canvas. */
-  const othersLike = useCallback(
-    (id: string) => {
-      const n = graph.getNodeAttribute(id, 'node');
-      return graph.filterNodes((o, a) => o !== id && a.node.kind === n.kind && a.node.subkind === n.subkind);
-    },
-    [graph],
-  );
-
-  const openCrater = useCallback((n: GNode) => {
-    setCrater({ kind: 'seeds', ids: [n.id], label: labelFor(n) });
-  }, []);
-
-  const tools: Tools = {
-    open,
-    unfold: toggleDir,
-    expandHere: (id) => void run({ op: 'expand', id }),
-    collapse: (id) => void run({ op: 'collapse', id }),
-    focus: (id) => void run({ op: 'focus', id }),
-    follow,
-    crater: openCrater,
-    hide: (id) => {
-      deselect();
-      void run({ op: 'hide', ids: [id] });
-    },
-    hideLike: (id) => void run({ op: 'hide', ids: othersLike(id) }),
-    pin: (id) => void run({ op: 'pin', id, on: !(graph.hasNode(id) && graph.getNodeAttribute(id, 'pinned') === true) }),
-    keepOnly: (id) => void run({ op: 'keep', ids: [...new Set([id, ...marked])] }),
-    openEditor: (n) =>
-      void api
-        .openInEditor({ id: n.id })
-        .then((r) => {
-          if (r.opened) setEditorNote(`Opened ${r.location} in your editor.`);
-          else {
-            void navigator.clipboard?.writeText(r.location).catch(() => undefined);
-            setEditorNote(`No editor is set (add editor = […] to config.toml); copied ${r.location}.`);
-          }
-        })
-        .catch(fail),
-    site: showSite,
+  const search = (q: string) => {
+    setQuery(q);
+    const turn = ++latest.current.search;
+    if (q.trim() === '') return setFound(null);
+    api
+      .search(q)
+      .then((r) => {
+        if (turn === latest.current.search) setFound(r.matches.filter((n) => isModule(n) || n.kind === 'symbol'));
+      })
+      .catch(fail);
   };
 
-  /** Selects a library: lists its call sites and highlights its users. */
-  const pickLibrary = useCallback(
-    (id: string) => {
-      api
-        .lib(id)
-        .then((u) => {
-          setLibUsage(u);
-          redraw();
-        })
-        .catch(fail);
-    },
-    [api, fail, redraw],
-  );
-  const libHighlight = useMemo(
-    () =>
-      libUsage ? { nodes: libraryHighlight(libUsage, graph.nodes()), edges: new Set<string>() } : null,
-    // `version` changes whenever the canvas does.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [libUsage, graph, version],
-  );
-
-  /** What the coverage, hotspot and measure reports say about the selection. */
-  const facts: NodeFacts | null = useMemo(() => {
-    const id = details?.node.id;
-    if (!id) return null;
-    return {
-      coverage: reports.coverage?.symbols.find((c) => c.id === id) ?? null,
-      findings: reports.hotspots?.findings.filter((f) => f.subject === id || f.nodes.includes(id)) ?? [],
-      measures: reports.metrics ? nodeMeasures(reports.metrics, id) : null,
-      onLoadMeasures: () => setWantMetrics(true),
-    };
-  }, [details, reports]);
-
-  const isExpanded = useCallback((id: string) => expansions.has(id), [expansions]);
-  useKeyboard({ details, follow, run, isExpanded, deselect, openCrater });
-
-  const onDoubleClick = useCallback(
-    (id: string) => {
-      const n = graph.hasNode(id) ? graph.getNodeAttribute(id, 'node') : null;
-      if (n?.kind === 'directory') toggleDir(n.id);
-      else if (n && isAggregate(n)) void run({ op: expansions.has(id) ? 'collapse' : 'expand', id });
-      else void run({ op: 'neighbors', id });
-    },
-    [graph, expansions, toggleDir, run],
-  );
-
-  const isHidden = useCallback(
-    (id: string) => {
-      if (!graph.hasNode(id)) return false;
-      const a = graph.getNodeAttributes(id);
-      return a.expanded === true || hidden(a.node, hide) || !passes(a.node, filters, measureOf);
-    },
-    [graph, hide, filters, measureOf],
-  );
-
-  const isEdgeHidden = useCallback((key: string) => !edgeVisible(key), [edgeVisible]);
-  // The same filters, for whatever other graph is on screen (the crater).
-  const craterNodeHidden = useCallback((n: GNode) => hidden(n, hide) || !passes(n, filters, measureOf), [hide, filters, measureOf]);
-  const craterEdgeShown = useCallback((e: GEdge) => edgeShown(e, levels), [levels]);
-  const counts = { certain: 0, likely: 0, possible: 0 };
-  let visibleEdges = 0;
-  graph.forEachEdge((key, a) => {
-    const c = a.edge.certainty as keyof Levels | undefined;
-    if (c && c in counts) counts[c] += 1;
-    if (edgeShown(a.edge, levels)) visibleEdges += 1;
-  });
-  const setLevel = (level: keyof Levels, on: boolean) => {
-    setLevels((l) => ({ ...l, [level]: on }));
-  };
-  useEffect(() => {
-    relayout();
-  }, [levels, relayout]);
-
-  const visible = graph
-    .filterNodes((id) => !isHidden(id))
-    .map((id) => graph.getNodeAttribute(id, 'node'))
-    .sort((a, b) => a.kind.localeCompare(b.kind) || labelFor(a).localeCompare(labelFor(b)));
-  const visibleKey = visible.map((n) => n.id).join('\n');
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const onCanvas = useMemo(() => new Set(visible.map((n) => n.id)), [visibleKey]);
-  const styleOf = useStyler(reports, overlay, sizeBy, colorBy, visible.map((n) => n.id));
-  const styledUntested = visible.filter((n) => {
-    const tag = styleOf(n.id)?.tag;
-    return tag === 'untested' || tag === 'risky-untested';
-  }).length;
-  const showCycle = (c: { nodes: string[]; size: number }) => void run({ op: 'cycle', ids: c.nodes });
-
-  // Undo and redo from the keyboard (not while typing).
-  const { undo, redo } = ws;
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement;
-      if (typing || !(e.ctrlKey || e.metaKey)) return;
-      const key = e.key.toLowerCase();
-      if (key === 'z' && !e.shiftKey) undo();
-      else if ((key === 'z' && e.shiftKey) || key === 'y') redo();
-      else return;
-      e.preventDefault();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [undo, redo]);
-
+  const listed = found ?? shown.nodes.filter((n) => graph.hasNode(n.id)).sort((a, b) => a.name.localeCompare(b.name));
+  const what = module === null ? 'modules' : 'functions';
   return (
-    <div
-      className="app"
-      style={{
-        gridTemplateColumns: `${panels.leftOpen ? `${panels.left}px 5px` : ''} 1fr ${panels.rightOpen ? `5px ${panels.right}px` : ''}`,
-      }}
-    >
-      {panels.leftOpen && (
-        <LeftPanel
-          api={api}
-          hide={hide}
-          onHide={(next) => void run({ op: 'quick', hide: next })}
-          levels={levels}
-          counts={counts}
-          onLevel={setLevel}
-          notice={notice}
-          error={error}
-          onError={fail}
-          libs={libs}
-          selectedLib={libUsage?.library ?? null}
-          onPickLib={pickLibrary}
-          spots={spots}
-          tree={view === 'namespaces' && crumbs.length <= 1 ? tree : null}
-          collapsed={collapsed}
-          onToggleDir={toggleDir}
-          onSetCollapsed={setCollapsed}
-          visible={visible}
-          selected={selected}
-          onSelect={select}
-          onFollow={follow}
-          onPickDir={(id, t) => {
-            adoptTree(t);
-            select(id);
-          }}
-          onOpen={open}
-          overlays={
-            <>
-              <OverlayControls overlay={overlay} onOverlay={setOverlay} sizeBy={sizeBy} onSizeBy={setSizeBy} colorBy={colorBy} onColorBy={setColorBy} />
-              <SizeControls sizes={sizes} onSizes={setSizes} />
-            </>
-          }
-          filters={<FilterPanel filters={filters} units={[...units.values()]} onChange={(f) => void run({ op: 'filters', filters: f })} />}
-          views={
-            <>
-              {/* Hotspots left the UI (Austin, 2026-11-20); HotspotList stays in Hotspots.tsx for a possible revisit. */}
-              <RankingList api={api} onCanvas={onCanvas} onFollow={follow} onError={fail} ready={firstShown} />
-              <CycleList api={api} onShow={showCycle} onError={fail} />
-            </>
-          }
-        />
-      )}
-      {panels.leftOpen && <Splitter side="left" width={panels.left} onResize={(left) => setPanels({ left })} />}
-      <main className="center">
-        {crater ? (
-          <CraterView
-            key={JSON.stringify(crater)}
-            api={api}
-            request={crater}
-            onClose={() => setCrater(null)}
-            onSelect={select}
-            nodeHidden={craterNodeHidden}
-            edgeShown={craterEdgeShown}
-            filterVersion={JSON.stringify([hide, filters, levels])}
-            sizes={sizes}
-          />
-        ) : (
-        <>
-        <CanvasBar
-          crumbs={crumbs}
-          onCrumb={(i) => {
-            if (crumbs[i]) void run({ op: 'back', to: i });
-          }}
-          view={view}
-          onView={(next) => void run({ op: 'view', view: next })}
-          top={top}
-          onTop={(n) => {
-            setTop(n);
-            setNotice(null);
-          }}
-          canUndo={ws.canUndo}
-          canRedo={ws.canRedo}
-          onUndo={ws.undo}
-          onRedo={ws.redo}
-          onPasteTrace={() => setTraceOpen(true)}
-          onHelp={() => setHelpOpen(true)}
-          panels={panels}
-          setPanels={setPanels}
-        />
-        {crumbs.length === 1 && view === 'units' && units.size > 1 && (
-          <p className="network-note" data-testid="network-note">
-            Links between units are code-level: calls into another unit&apos;s namespaces and <code>:local/root</code> dependencies (orange). Network links between services (HTTP, queues, databases) are added in the surface view (Phase 6).
-          </p>
-        )}
-        {marked.size > 0 && (
-          <div className="selection-bar" data-testid="selection-bar">
-            {marked.size} selected{' '}
-            <button type="button" data-action="hide-marked" onClick={() => void run({ op: 'hide', ids: [...marked] }).then(() => setMarked(new Set()))}>
-              Hide
-            </button>{' '}
-            <button type="button" data-action="keep-marked" onClick={() => void run({ op: 'keep', ids: [...marked] }).then(() => setMarked(new Set()))}>
-              Keep only
-            </button>{' '}
-            <button type="button" data-action="clear-marked" onClick={() => setMarked(new Set())}>
-              Clear
-            </button>
-          </div>
-        )}
-        <GraphView
-          graph={graph}
-          onBoxSelect={(ids) => setMarked(new Set(ids))}
-          version={version}
-          selected={selected}
-          isHidden={isHidden}
-          isEdgeHidden={isEdgeHidden}
-          visibleEdges={visibleEdges}
-          onSelect={select}
-          onDoubleClick={onDoubleClick}
-          onEdgeClick={selectEdge}
-          onDeselect={deselect}
-          highlight={marked.size > 0 ? { nodes: marked, edges: new Set<string>() } : libHighlight}
-          styleOf={styleOf}
-          semanticZoom
-          sizes={sizes}
-          onRenderer={(s) => {
-            renderer.current = s;
-          }}
-          data={{ nodes: graph.order, 'layout-pending': layoutPending() ? 1 : 0, overlay, 'styled-untested': styledUntested, 'layout-runs': layoutRuns() }}
-        />
-        </>
-        )}
-      </main>
-      {panels.rightOpen && <Splitter side="right" width={panels.right} onResize={(right) => setPanels({ right })} />}
-      {panels.rightOpen && (
-      <aside className="right">
-        {libUsage && (
-          <LibraryPanel
-            u={libUsage}
-            highlighted={libHighlight?.nodes.size ?? 0}
-            onClose={() => {
-              setLibUsage(null);
-              redraw();
-            }}
-            onFollow={follow}
-          />
-        )}
-        {edgeSel && graph.hasEdge(edgeSel) && <EdgeSites edge={graph.getEdgeAttribute(edgeSel, 'edge')} onSite={showSite} onClose={() => setEdgeSel(null)} />}
-        {details ? (
-          <Details
-            d={details}
-            unit={units.get(details.node.id)}
-            tools={tools}
-            expansion={expansions.has(details.node.id) ? { left: remaining(expansions, details.node.id) } : null}
-            facts={facts}
-            editorNote={editorNote}
-            unitLinks={unitLinks?.unit === details.node.id ? unitLinks : null}
-            onClose={deselect}
-          />
-        ) : (
-          <div className="muted" data-testid="hint">
-            <p>Click a node to see what it is, what it contains and what it is connected to.</p>
-            <p>Double-click a unit or namespace to expand it in place, and again to collapse it. Open shows only its contents; the bar above the canvas takes you back.</p>
-            <p>A unit is a directory with its own build file (deps.edn, project.clj, shadow-cljs.edn, bb.edn). Files outside any such directory belong to the unit “.”. Callers, callees and source appear once you select a function.</p>
-          </div>
-        )}
-        {source && <SourcePanel key={selected ?? ''} source={source.text} first={source.first} />}
-        {siteView && (
-          <SourcePanel
-            key={`${siteView.file}:${siteView.line}`}
-            title={`${siteView.file}:${siteView.line}`}
-            source={siteView.text}
-            first={siteView.first}
-            mark={siteView.line}
-            testId="site-source"
-          />
-        )}
+    <div className="app">
+      <aside className="left">
+        <input type="search" placeholder="Search functions and modules" aria-label="Search" value={query} onChange={(e) => search(e.target.value)} />
+        <h3>{found ? `Found (${found.length})` : `${what} (${listed.length})`}</h3>
+        <ul data-testid="list">
+          {listed.map((n) => (
+            <li key={n.id} className={n.id === selected?.node.id ? 'selected' : ''}>
+              <button type="button" data-node-id={n.id} title={n.id} onClick={() => void select(n.id)} onDoubleClick={() => isModule(n) && void open(n.id)}>
+                {n.name}
+              </button>
+            </li>
+          ))}
+        </ul>
       </aside>
-      )}
-      {helpOpen && <HelpDialog api={api} onClose={() => setHelpOpen(false)} />}
-      {traceOpen && (
-        <TraceDialog
-          api={api}
-          onClose={() => setTraceOpen(false)}
-          onPin={(text) => {
-            setTraceOpen(false);
-            setCrater({ kind: 'trace', text, label: 'a pasted trace' });
-          }}
-        />
-      )}
+      <main>
+        <nav>
+          <button type="button" onClick={() => void open(null)}>
+            All modules
+          </button>
+          {module !== null && <span data-testid="open-module"> › {module.slice(module.indexOf('//') + 2)}</span>}
+          {shown.truncated && <span className="muted"> Showing the {graph.order} busiest {what}; search finds the rest.</span>}
+          {error && (
+            <span className="error" role="alert">
+              {error}
+            </span>
+          )}
+        </nav>
+        <GraphView graph={graph} version={version} selected={selected?.node.id ?? null} onSelect={(id) => void select(id)} onOpen={(id) => id === moduleOf(id) && void open(id)} />
+      </main>
+      <aside className="right">
+        {selected ? (
+          <Details d={selected} onSelect={(id) => void select(id)} onOpen={(id) => void open(id)} />
+        ) : (
+          <p className="muted">Click a module or function to see its callers, callees and source. Double-click a module to see its functions.</p>
+        )}
+        <p className="muted">Indexed by Leña, which matches most calls by name. Calls it has no definition for, such as library calls, are not shown.</p>
+      </aside>
     </div>
   );
 }
