@@ -11,12 +11,9 @@ pub enum ExitCode {
     Success = 0,
     Internal = 1,
     Usage = 2,
-    /// Ambiguous or unknown symbol.
-    Symbol = 3,
-    /// Findings at or above `--fail-on`.
-    Findings = 4,
+    /// No such node.
+    NotFound = 3,
     ToolMissing = 5,
-    ExecRefused = 6,
 }
 
 impl ExitCode {
@@ -36,33 +33,20 @@ impl ExitCode {
 pub enum ErrorCode {
     Internal,
     Usage,
-    AmbiguousSymbol,
-    UnknownSymbol,
+    NotFound,
     ToolMissing,
-    ExecRefused,
 }
 
 impl ErrorCode {
-    /// Every error code, in declaration order.
-    pub const ALL: &'static [ErrorCode] = &[
-        ErrorCode::Internal,
-        ErrorCode::Usage,
-        ErrorCode::AmbiguousSymbol,
-        ErrorCode::UnknownSymbol,
-        ErrorCode::ToolMissing,
-        ErrorCode::ExecRefused,
-    ];
-
     /// The exit code a command failing this way returns.
     ///
-    /// Example: `ErrorCode::AmbiguousSymbol.exit_code()` is `ExitCode::Symbol` (3).
+    /// Example: `ErrorCode::NotFound.exit_code()` is `ExitCode::NotFound` (3).
     pub fn exit_code(self) -> ExitCode {
         match self {
             ErrorCode::Internal => ExitCode::Internal,
             ErrorCode::Usage => ExitCode::Usage,
-            ErrorCode::AmbiguousSymbol | ErrorCode::UnknownSymbol => ExitCode::Symbol,
+            ErrorCode::NotFound => ExitCode::NotFound,
             ErrorCode::ToolMissing => ExitCode::ToolMissing,
-            ErrorCode::ExecRefused => ExitCode::ExecRefused,
         }
     }
 }
@@ -72,82 +56,59 @@ impl ErrorCode {
 pub struct ErrorBody {
     pub code: ErrorCode,
     pub message: String,
-    /// Full IDs to choose from, for ambiguous symbols.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub candidates: Option<Vec<String>>,
 }
 
-/// Machine-readable warning kinds. Grows as commands need them.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(rename_all = "kebab-case")]
-pub enum WarningCode {
-    Truncated,
-    /// The result is good but the snapshot could not be saved to the cache.
-    NotCached,
-    /// The graph is shown at a coarser level than asked, to fit the payload cap.
-    Coarser,
-    /// `crater --diff`: no snapshot of the base revision is cached, so the
-    /// callers of removed definitions are unknown.
-    NoBaseSnapshot,
-    /// `churn`: the target has no git history; the result is empty.
-    NoHistory,
-    /// `churn`: only part of the history is present (a shallow clone).
-    ShallowHistory,
-}
-
-/// A non-fatal note attached to a result.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct Warning {
-    pub code: WarningCode,
-    pub message: String,
-}
-
-/// Which snapshot a result came from.
+/// Which index a result came from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[schemars(transform = crate::schema::all_keys_required)]
 pub struct SnapshotInfo {
     pub key: String,
     pub repo: String,
     pub rev: Option<String>,
-    pub dirty: bool,
+    /// Leña and its version, e.g. `lena 0.3.0`.
     pub analyzer: String,
 }
 
 /// The envelope around every JSON result. All keys are always present;
-/// `snapshot` is null for commands that do not read one (e.g. `schema`).
+/// `snapshot` is null for commands that do not read an index (e.g. `schema`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(transform = crate::schema::all_keys_required)]
 pub struct Envelope<T> {
-    /// `aldente/<name>/v<version>`, e.g. `aldente/crater/v1`.
+    /// `aldente/<name>/v<version>`, e.g. `aldente/graph/v2`.
     pub schema: String,
     pub ok: bool,
     pub snapshot: Option<SnapshotInfo>,
     pub data: Option<T>,
-    pub warnings: Vec<Warning>,
     pub error: Option<ErrorBody>,
 }
 
-/// The `schema` value for a data shape at version 1.
+/// What `aldente --json` prints once the server listens.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(transform = crate::schema::all_keys_required)]
+pub struct ServeInfo {
+    /// The UI address, token included: `http://127.0.0.1:<port>/?token=…`.
+    pub url: String,
+    pub port: u16,
+}
+
+/// The `schema` value for a data shape. Version 1 was the analyzer's (D18).
 ///
-/// Example: `schema_tag("crater")` is `"aldente/crater/v1"`.
+/// Example: `schema_tag("graph")` is `"aldente/graph/v2"`.
 pub fn schema_tag(name: &str) -> String {
-    format!("aldente/{name}/v1")
+    format!("aldente/{name}/v2")
 }
 
 impl<T> Envelope<T> {
     /// A successful result.
     ///
     /// Example: `Envelope::success("schema", None, data)` has `ok: true`,
-    /// `schema: "aldente/schema/v1"` and `error: null`.
+    /// `schema: "aldente/schema/v2"` and `error: null`.
     pub fn success(name: &str, snapshot: Option<SnapshotInfo>, data: T) -> Envelope<T> {
         Envelope {
             schema: schema_tag(name),
             ok: true,
             snapshot,
             data: Some(data),
-            warnings: Vec::new(),
             error: None,
         }
     }
@@ -162,11 +123,9 @@ impl<T> Envelope<T> {
             ok: false,
             snapshot: None,
             data: None,
-            warnings: Vec::new(),
             error: Some(ErrorBody {
                 code,
                 message: message.to_owned(),
-                candidates: None,
             }),
         }
     }
@@ -183,31 +142,28 @@ mod tests {
             ExitCode::Success,
             ExitCode::Internal,
             ExitCode::Usage,
-            ExitCode::Symbol,
-            ExitCode::Findings,
+            ExitCode::NotFound,
             ExitCode::ToolMissing,
-            ExitCode::ExecRefused,
         ];
         let numbers: Vec<u8> = codes.iter().map(|c| c.code()).collect();
-        assert_eq!(numbers, vec![0, 1, 2, 3, 4, 5, 6]);
+        assert_eq!(numbers, vec![0, 1, 2, 3, 5]);
     }
 
     #[test]
     fn error_codes_map_to_exit_codes() {
         assert_eq!(ErrorCode::Usage.exit_code().code(), 2);
-        assert_eq!(ErrorCode::UnknownSymbol.exit_code().code(), 3);
+        assert_eq!(ErrorCode::NotFound.exit_code().code(), 3);
         assert_eq!(ErrorCode::ToolMissing.exit_code().code(), 5);
-        assert_eq!(ErrorCode::ExecRefused.exit_code().code(), 6);
     }
 
     #[test]
     fn failure_has_the_plan_shape() {
-        let env = Envelope::<()>::failure("show", ErrorCode::AmbiguousSymbol, "2 matches");
+        let env = Envelope::<()>::failure("show", ErrorCode::NotFound, "no such node");
         assert_eq!(
             serde_json::to_value(&env).unwrap(),
             json!({
-                "schema": "aldente/show/v1", "ok": false, "snapshot": null, "data": null,
-                "warnings": [], "error": { "code": "ambiguous-symbol", "message": "2 matches" }
+                "schema": "aldente/show/v2", "ok": false, "snapshot": null, "data": null,
+                "error": { "code": "not-found", "message": "no such node" }
             })
         );
     }

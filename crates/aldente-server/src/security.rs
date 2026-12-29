@@ -21,7 +21,7 @@ pub const CSP: &str = "default-src 'self'; connect-src 'self'; img-src 'self' da
 /// of its own so a panic becomes a 500 and a slow handler blocks nothing
 /// else; adds security headers to every response.
 ///
-/// Example: `GET /api/v1/snapshot` with `Host: evil.example` gives 403.
+/// Example: `GET /api/v1/graph` with `Host: evil.example` gives 403.
 pub async fn guard(State(state): State<Arc<AppState>>, req: Request, next: Next) -> Response {
     let started = std::time::Instant::now();
     let method = req.method().to_string();
@@ -32,8 +32,7 @@ pub async fn guard(State(state): State<Arc<AppState>>, req: Request, next: Next)
         .unwrap_or_default();
     let mut res = match check(&state, req.headers(), req.uri().path()) {
         Err(status) => (status, status.canonical_reason().unwrap_or("refused")).into_response(),
-        // Handlers compute without yielding (measures on a big graph take
-        // minutes), so each runs on a blocking-pool thread of its own: the
+        // Handlers compute without yielding, so each runs on a blocking-pool thread of its own: the
         // async workers stay free, and a request is never stuck behind one.
         Ok(()) => {
             let rt = tokio::runtime::Handle::current();

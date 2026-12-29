@@ -35,8 +35,8 @@ export function Details({ d, onSelect, onOpen }: { d: Selected; onSelect: (id: s
     <div data-testid="details">
       <h2>{node.name}</h2>
       <p className="muted">
-        {(node.langs ?? []).join(', ')}
-        {node.namespace && ` · ${node.namespace}`}
+        {node.lang}
+        {node.module && ` · ${node.module}`}
       </p>
       {node.loc && (
         <p className="mono">

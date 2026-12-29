@@ -11,29 +11,18 @@ name = "aldente"
 path = "src/main.rs"
 
 [dependencies]
-# The user config file, `<config dir>/aldente/config.toml` (02-architecture.md, "Configuration").
-dirs.workspace = true
-toml.workspace = true
 aldente-acquire.workspace = true
-aldente-adapter.workspace = true
-aldente-analysis.workspace = true
-# rules/hotspots.toml for `hotspots`.
-aldente-rules.workspace = true
-aldente-clj.workspace = true
-aldente-graph.workspace = true
-# WPL.2 probe only.
 aldente-lena.workspace = true
-aldente-server.workspace = true
 aldente-model.workspace = true
+aldente-server.workspace = true
 anyhow.workspace = true
-# Checks that a cached base-revision snapshot matches that revision's files (crater --diff).
+# Names the directory of a repository's index.
 blake3.workspace = true
 clap.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
-insta.workspace = true
 jsonschema.workspace = true
 
 [lints]

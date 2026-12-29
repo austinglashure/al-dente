@@ -4,46 +4,21 @@
 use schemars::Schema;
 use serde_json::Value;
 
-use crate::analyze::{AnalyzeSummary, ServeInfo, SnapshotOverview};
 use crate::cache::{CacheRemoval, CacheReport};
-use crate::crater::{Checklist, CraterResult};
 use crate::doctor::DoctorReport;
-use crate::envelope::Envelope;
-use crate::graph::GraphPayload;
-use crate::libraries::{LibrariesReport, LibraryUsage};
-use crate::query::{BlindspotReport, FindResult, OpenResult, ShowResult, UnitLinks};
-use crate::trace::TraceReport;
-use crate::units::UnitsReport;
+use crate::envelope::{Envelope, ServeInfo};
+use crate::graph::{FindResult, GraphPayload, ShowResult};
 
 /// Names `schema_by_name` understands, sorted.
 pub const SCHEMA_NAMES: &[&str] = &[
-    "analyze",
-    "blindspots",
     "cache",
     "cache-removal",
-    "checklist",
-    "churn",
-    "communities",
-    "coverage",
-    "crater",
-    "cycles",
-    "deadcode",
     "doctor",
     "envelope",
     "find",
     "graph",
-    "hotspots",
-    "lib-usage",
-    "libs",
-    "metrics",
-    "open",
-    "rankings",
     "serve",
     "show",
-    "snapshot",
-    "trace",
-    "unit-links",
-    "units",
 ];
 
 /// The JSON Schema (draft 2020-12) for the envelope with `data` of any shape.
@@ -74,33 +49,14 @@ pub(crate) fn all_keys_required(schema: &mut Schema) {
 /// Example: `schema_by_name("envelope")` is `Some(..)`; `schema_by_name("x")` is `None`.
 pub fn schema_by_name(name: &str) -> Option<Value> {
     match name {
-        "analyze" => Some(schemars::schema_for!(AnalyzeSummary).to_value()),
-        "blindspots" => Some(schemars::schema_for!(BlindspotReport).to_value()),
-        "find" => Some(schemars::schema_for!(FindResult).to_value()),
-        "open" => Some(schemars::schema_for!(OpenResult).to_value()),
-        "unit-links" => Some(schemars::schema_for!(UnitLinks).to_value()),
-        "graph" => Some(schemars::schema_for!(GraphPayload).to_value()),
-        "serve" => Some(schemars::schema_for!(ServeInfo).to_value()),
-        "show" => Some(schemars::schema_for!(ShowResult).to_value()),
-        "snapshot" => Some(schemars::schema_for!(SnapshotOverview).to_value()),
         "cache" => Some(schemars::schema_for!(CacheReport).to_value()),
         "cache-removal" => Some(schemars::schema_for!(CacheRemoval).to_value()),
         "doctor" => Some(schemars::schema_for!(DoctorReport).to_value()),
-        "crater" => Some(schemars::schema_for!(CraterResult).to_value()),
-        "checklist" => Some(schemars::schema_for!(Checklist).to_value()),
-        "communities" => Some(schemars::schema_for!(crate::measures::CommunitiesReport).to_value()),
-        "cycles" => Some(schemars::schema_for!(crate::measures::CyclesReport).to_value()),
-        "deadcode" => Some(schemars::schema_for!(crate::measures::DeadCodeReport).to_value()),
-        "hotspots" => Some(schemars::schema_for!(crate::hotspots::HotspotsReport).to_value()),
-        "metrics" => Some(schemars::schema_for!(crate::measures::MetricsReport).to_value()),
-        "rankings" => Some(schemars::schema_for!(crate::measures::RankingReport).to_value()),
-        "coverage" => Some(schemars::schema_for!(crate::coverage::CoverageReport).to_value()),
-        "churn" => Some(schemars::schema_for!(crate::churn::ChurnReport).to_value()),
         "envelope" => Some(envelope_schema()),
-        "units" => Some(schemars::schema_for!(UnitsReport).to_value()),
-        "trace" => Some(schemars::schema_for!(TraceReport).to_value()),
-        "libs" => Some(schemars::schema_for!(LibrariesReport).to_value()),
-        "lib-usage" => Some(schemars::schema_for!(LibraryUsage).to_value()),
+        "find" => Some(schemars::schema_for!(FindResult).to_value()),
+        "graph" => Some(schemars::schema_for!(GraphPayload).to_value()),
+        "serve" => Some(schemars::schema_for!(ServeInfo).to_value()),
+        "show" => Some(schemars::schema_for!(ShowResult).to_value()),
         _ => None,
     }
 }
@@ -109,9 +65,8 @@ pub fn schema_by_name(name: &str) -> Option<Value> {
 mod tests {
     use super::*;
     use crate::doctor::{CacheCheck, DoctorReport, Platform, ToolCheck, ToolStatus};
-    use crate::envelope::{ErrorCode, SnapshotInfo, Warning, WarningCode};
-    use crate::strategies::arb_payload;
-    use proptest::prelude::*;
+    use crate::envelope::{ErrorCode, SnapshotInfo};
+    use crate::graph::{Edge, Location, Node};
 
     #[test]
     fn envelope_schema_is_valid_json_schema() {
@@ -136,8 +91,7 @@ mod tests {
         let schema = envelope_schema();
         let validator = jsonschema::validator_for(&schema).unwrap();
         let minimal = serde_json::json!({
-            "schema": "aldente/x/v1", "ok": true, "snapshot": null, "data": null,
-            "warnings": [], "error": null
+            "schema": "aldente/x/v2", "ok": true, "snapshot": null, "data": null, "error": null
         });
         assert!(validator.is_valid(&minimal));
     }
@@ -146,7 +100,7 @@ mod tests {
     fn schema_rejects_envelopes_missing_keys() {
         let validator = jsonschema::validator_for(&envelope_schema()).unwrap();
         let missing_error = serde_json::json!({
-            "schema": "aldente/x/v1", "ok": true, "snapshot": null, "data": {}, "warnings": []
+            "schema": "aldente/x/v2", "ok": true, "snapshot": null, "data": {}
         });
         assert!(!validator.is_valid(&missing_error));
     }
@@ -162,7 +116,7 @@ mod tests {
                 detail: None,
                 hint: Some("upgrade git".into()),
             }],
-            adapters: Vec::new(),
+            optional: Vec::new(),
             cache: CacheCheck {
                 path: None,
                 writable: false,
@@ -203,87 +157,41 @@ mod tests {
     }
 
     #[test]
-    fn units_schema_is_valid_and_matches_a_report() {
-        use crate::diagnostic::{Diagnostic, DiagnosticCode};
-        use crate::units::{RootKind, SourceRoot, UnitInfo, UnitsReport};
-        use crate::{Lang, NodeId, RepoPath};
-        let report = UnitsReport {
-            git: false,
-            units: vec![UnitInfo {
-                id: NodeId::Unit(RepoPath::root()),
-                dir: RepoPath::root(),
-                manifests: vec!["deps.edn".into()],
-                langs: [Lang::Clj].into(),
-                roots: vec![SourceRoot {
-                    path: RepoPath::parse("test").unwrap(),
-                    kind: RootKind::Test,
-                    manifest: Some("deps.edn".into()),
-                    alias: Some("test".into()),
-                }],
-                service: false,
-                entry_points: Vec::new(),
-                deps: Vec::new(),
-                files: 1,
+    fn a_graph_in_its_envelope_round_trips_and_matches_the_schemas() {
+        let (module, run) = ("go:main".parse().unwrap(), "go:main/run".parse().unwrap());
+        let mut node = Node::new(run);
+        node.loc = Some(Location {
+            file: crate::RepoPath::parse("main.go").unwrap(),
+            line: 1,
+            end_line: 2,
+        });
+        let payload = GraphPayload {
+            edges: vec![Edge {
+                from: node.id.clone(),
+                to: node.id.clone(),
+                count: 1,
             }],
-            diagnostics: vec![Diagnostic::new(None, DiagnosticCode::LimitReached, "cap")],
+            nodes: vec![Node::new(module), node],
+            truncated: false,
         };
-        let schema = schema_by_name("units").unwrap();
-        assert!(jsonschema::meta::is_valid(&schema), "{schema:#}");
-        let value = serde_json::to_value(&report).unwrap();
-        assert!(
-            jsonschema::validator_for(&schema).unwrap().is_valid(&value),
-            "{value:#}"
-        );
-        assert_eq!(value["units"][0]["id"], "unit:.");
-        assert_eq!(value["units"][0]["roots"][0]["kind"], "test");
-        assert_eq!(value["diagnostics"][0]["code"], "limit-reached");
-        let back: UnitsReport = serde_json::from_value(value).unwrap();
-        assert_eq!(back, report);
-    }
-
-    fn arb_envelope() -> impl Strategy<Value = Envelope<GraphPayload>> {
-        (
-            arb_payload(),
-            any::<bool>(),
-            proptest::option::of((
-                "\\PC{0,8}",
-                proptest::option::of("[0-9a-f]{7}"),
-                any::<bool>(),
-            )),
-            prop::sample::select(ErrorCode::ALL),
-            "\\PC{0,12}",
-        )
-            .prop_map(|(payload, ok, snap, code, message)| {
-                let mut env = if ok {
-                    Envelope::success("graph", None, payload)
-                } else {
-                    Envelope::failure("graph", code, &message)
-                };
-                env.snapshot = snap.map(|(repo, rev, dirty)| SnapshotInfo {
-                    key: "b3:00".into(),
-                    repo,
-                    rev,
-                    dirty,
-                    analyzer: "0.1.0".into(),
-                });
-                env.warnings.push(Warning {
-                    code: WarningCode::Truncated,
-                    message,
-                });
-                env
-            })
-    }
-
-    proptest! {
-        #![proptest_config(ProptestConfig::with_cases(300))]
-
-        #[test]
-        fn envelope_round_trips_and_matches_its_schema(env in arb_envelope()) {
+        let info = SnapshotInfo {
+            key: "b3:00".into(),
+            repo: "/r".into(),
+            rev: None,
+            analyzer: "lena 0.3.0".into(),
+        };
+        for env in [
+            Envelope::success("graph", Some(info), payload.clone()),
+            Envelope::failure("graph", ErrorCode::NotFound, "no such node"),
+        ] {
             let value = serde_json::to_value(&env).unwrap();
-            let back: Envelope<GraphPayload> = serde_json::from_value(value.clone()).unwrap();
-            prop_assert_eq!(&back, &env);
             let validator = jsonschema::validator_for(&envelope_schema()).unwrap();
-            prop_assert!(validator.is_valid(&value), "{}", value);
+            assert!(validator.is_valid(&value), "{value:#}");
+            let back: Envelope<GraphPayload> = serde_json::from_value(value).unwrap();
+            assert_eq!(back, env);
         }
+        let schema = schema_by_name("graph").unwrap();
+        let validator = jsonschema::validator_for(&schema).unwrap();
+        assert!(validator.is_valid(&serde_json::to_value(&payload).unwrap()));
     }
 }

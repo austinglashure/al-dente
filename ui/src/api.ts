@@ -6,9 +6,6 @@ import type { Envelope, FindResult, Payload, ShowResult } from './types';
 
 const TOKEN_KEY = 'aldente-token';
 
-/** The most modules drawn at once. */
-const MAX_MODULES = 300;
-
 /** Reads the token from `search` (preferred) or `stored`.
  *  Example: `tokenFrom('?token=abc', null)` is `'abc'`. */
 export function tokenFrom(search: string, stored: string | null): string {
@@ -47,13 +44,9 @@ export class Api {
   }
 
   /** The busiest modules and the calls between them. */
-  modules = () => this.json<Payload>('graph', { level: 'namespace', top: MAX_MODULES });
-  /** A module's best-connected functions (at most 200) and the calls between
-   *  them. The module itself comes back too when some are left out. */
-  async functions(id: string): Promise<Payload> {
-    const p = await this.json<Payload>('expand', { id });
-    return { ...p, nodes: p.nodes.filter((n) => n.id !== id), truncated: p.nodes.some((n) => n.id === id) };
-  }
+  modules = () => this.json<Payload>('graph', {});
+  /** A module's busiest functions and the calls between them. */
+  functions = (id: string) => this.json<Payload>('expand', { id });
   node = (id: string) => this.json<ShowResult>('node', { id });
   search = (q: string) => this.json<FindResult>('search', { q, limit: 50 });
 

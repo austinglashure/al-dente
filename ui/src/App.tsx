@@ -80,12 +80,12 @@ export function App() {
     api
       .search(q)
       .then((r) => {
-        if (turn === latest.current.search) setFound(r.matches.filter((n) => isModule(n) || n.kind === 'symbol'));
+        if (turn === latest.current.search) setFound(r.matches);
       })
       .catch(fail);
   };
 
-  const listed = found ?? shown.nodes.filter((n) => graph.hasNode(n.id)).sort((a, b) => a.name.localeCompare(b.name));
+  const listed = found ?? [...shown.nodes].sort((a, b) => a.name.localeCompare(b.name));
   const what = module === null ? 'modules' : 'functions';
   return (
     <div className="app">
@@ -107,7 +107,7 @@ export function App() {
           <button type="button" onClick={() => void open(null)}>
             All modules
           </button>
-          {module !== null && <span data-testid="open-module"> › {module.slice(module.indexOf('//') + 2)}</span>}
+          {module !== null && <span data-testid="open-module"> › {module.slice(module.indexOf(':') + 1)}</span>}
           {shown.truncated && <span className="muted"> Showing the {graph.order} busiest {what}; search finds the rest.</span>}
           {error && (
             <span className="error" role="alert">

@@ -8,6 +8,6 @@ test('the token in the URL wins over the stored one', () => {
 });
 
 test('parameters are escaped', () => {
-  expect(apiPath('node', { id: 'clj:.//a/b&c' })).toBe('/api/v1/node?id=clj%3A.%2F%2Fa%2Fb%26c');
-  expect(apiPath('snapshot')).toBe('/api/v1/snapshot');
+  expect(apiPath('node', { id: 'go:a/b&c' })).toBe('/api/v1/node?id=go%3Aa%2Fb%26c');
+  expect(apiPath('graph')).toBe('/api/v1/graph');
 });

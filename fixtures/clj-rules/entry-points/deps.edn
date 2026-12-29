@@ -1,3 +1,0 @@
-{:paths ["src"]
- :aliases {:run {:exec-fn app.core/start}
-           :test {:extra-paths ["test"]}}}

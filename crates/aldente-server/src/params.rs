@@ -1,4 +1,4 @@
-//! Query-string parsing with repeated keys (`visible=a&visible=b`).
+//! Query-string parsing.
 
 /// Decoded `key=value` pairs in order.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -7,8 +7,8 @@ pub struct Params(Vec<(String, String)>);
 impl Params {
     /// Parses a raw query string; `+` is a space, `%XX` is a byte.
     ///
-    /// Example: `Params::parse(Some("id=clj%3A.%2F%2Fa&depth=2"))` gives
-    /// `id = "clj:.//a"`, `depth = "2"`.
+    /// Example: `Params::parse(Some("id=go%3Aa%2Ff&top=2"))` gives
+    /// `id = "go:a/f"`, `top = "2"`.
     pub fn parse(raw: Option<&str>) -> Params {
         let pairs = raw
             .unwrap_or("")
@@ -24,23 +24,12 @@ impl Params {
 
     /// The first value of `key`.
     ///
-    /// Example: `get("depth")` is `Some("2")`.
+    /// Example: `get("top")` is `Some("2")`.
     pub fn get(&self, key: &str) -> Option<&str> {
         self.0
             .iter()
             .find(|(k, _)| k == key)
             .map(|(_, v)| v.as_str())
-    }
-
-    /// Every value of `key`.
-    ///
-    /// Example: `all("visible")` for `visible=a&visible=b` is `["a", "b"]`.
-    pub fn all(&self, key: &str) -> Vec<&str> {
-        self.0
-            .iter()
-            .filter(|(k, _)| k == key)
-            .map(|(_, v)| v.as_str())
-            .collect()
     }
 }
 
@@ -81,12 +70,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn decodes_and_repeats() {
+    fn decodes_parameters() {
         let p = Params::parse(Some(
-            "id=clj%3A.%2F%2Fshop.core%2Fcharge%21&visible=a&visible=b+c&flag",
+            "id=clojure%3Ashop.core%2Fcharge%21&q=b+c&q=second&flag",
         ));
-        assert_eq!(p.get("id"), Some("clj:.//shop.core/charge!"));
-        assert_eq!(p.all("visible"), ["a", "b c"]);
+        assert_eq!(p.get("id"), Some("clojure:shop.core/charge!"));
+        assert_eq!(p.get("q"), Some("b c"));
         assert_eq!(p.get("flag"), Some(""));
         assert_eq!(p.get("none"), None);
         assert_eq!(decode("100%"), "100%");

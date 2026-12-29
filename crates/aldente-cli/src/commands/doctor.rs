@@ -1,11 +1,10 @@
-//! `aldente doctor`: checks that `git` and `clj-kondo` are installed and new
-//! enough and that the cache directory is writable.
+//! `aldente doctor`: checks that `git` and Leña are installed and new enough
+//! and that the cache directory is writable, and lists Leña's adapters.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
 
 use aldente_acquire::{cache, tools};
-use aldente_lena::adapter::find;
 use aldente_model::doctor::{DoctorReport, Platform, ToolCheck, ToolStatus};
 use aldente_model::{Envelope, ErrorCode, ExitCode};
 use clap::Args;
@@ -21,7 +20,7 @@ const TAG: &str = "doctor";
 
 /// Runs every check and prints the report. Exits 5 when any check fails.
 ///
-/// Example: with `git` 2.34.1 and `clj-kondo` 2026.10.26 on `PATH`, prints
+/// Example: with `git` 2.34.1 and `lena` 0.3.0 on `PATH`, prints
 /// one `ok` line per tool and returns `ExitCode::Success`.
 pub fn run(_args: &DoctorArgs, json: bool) -> anyhow::Result<ExitCode> {
     let report = diagnose(
@@ -53,17 +52,15 @@ fn diagnose(
     home: Option<PathBuf>,
 ) -> DoctorReport {
     let os = std::env::consts::OS;
+    let check = |tool: &tools::Tool| {
+        let found = tools::find(tool.name, path_var.as_deref(), home.as_deref());
+        tools::check(tool, found, os)
+    };
     DoctorReport {
-        tools: tools::REQUIRED
-            .iter()
-            .map(|tool| tools::check(tool, path_var.as_deref(), os))
-            .collect(),
-        adapters: std::iter::once(&tools::LENA)
-            .chain(tools::LENA_ADAPTERS)
-            .map(|tool| {
-                let found = find(tool.name, path_var.as_deref(), home.as_deref());
-                tools::check_at(tool, found, os)
-            })
+        tools: tools::REQUIRED.into_iter().map(check).collect(),
+        optional: std::iter::once(&tools::CLJ_KONDO)
+            .chain(tools::ADAPTERS)
+            .map(check)
             .collect(),
         cache: cache::check(cache_dir.as_deref()),
         platform: Platform {
@@ -103,7 +100,7 @@ fn envelope(report: DoctorReport) -> Envelope<DoctorReport> {
 /// `git                     ok               2.34.1 (minimum 2.30.0)  /usr/bin/git`.
 fn render(report: &DoctorReport) -> Vec<String> {
     let mut lines = Vec::new();
-    for tool in report.tools.iter().chain(&report.adapters) {
+    for tool in report.tools.iter().chain(&report.optional) {
         lines.push(row(
             &tool.name,
             status_word(tool.status),
@@ -184,7 +181,7 @@ mod tests {
                 detail: None,
                 hint: (git != ToolStatus::Ok).then(|| "needs git 2.30.0 or newer: x".into()),
             }],
-            adapters: Vec::new(),
+            optional: Vec::new(),
             cache: CacheCheck {
                 path: Some("/c/aldente".into()),
                 writable: true,

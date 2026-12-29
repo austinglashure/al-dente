@@ -28,7 +28,7 @@ export function startServer(fixture: string): Promise<Server> {
   mkdirSync(bin);
   copyFileSync(join(built, 'examples', `fake_lena${exe}`), join(bin, `lena${exe}`));
   const child: ChildProcess = spawn(binary, ['--no-open', '--json', join(dir, 'repo')], {
-    env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH ?? ''}`, ALDENTE_CACHE_DIR: join(dir, 'cache'), ALDENTE_CONFIG_DIR: join(dir, 'config') },
+    env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH ?? ''}`, ALDENTE_CACHE_DIR: join(dir, 'cache') },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   const close = () => {

@@ -6,8 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use aldente_lena::index::{ensure, read};
-use aldente_model::{Edge, Lang};
+use aldente_lena::{ensure, read};
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("aldente-index-{}-{name}", std::process::id()));
@@ -32,41 +31,42 @@ fn poly() -> PathBuf {
         .unwrap()
 }
 
-fn call<'a>(edges: &'a [Edge], from: &str, to: &str) -> Option<&'a Edge> {
-    edges
-        .iter()
-        .find(|e| e.from.to_string() == from && e.to.to_string() == to)
-}
-
 #[test]
 fn a_store_gives_definitions_and_the_calls_between_them() {
     let dir = scratch("read");
     let store = dir.join("poly");
     assert!(!ensure(&fake_lena(), &poly(), &store, "k").unwrap());
-    let got = read(&store, &poly()).unwrap();
+    let graph = read(&store).unwrap();
 
-    assert_eq!(got.batches.len(), 10, "one per language");
-    assert!(got.files.iter().any(|f| f.as_str() == "src/shop/core.clj"));
-    let nodes: Vec<_> = got.batches.iter().flat_map(|b| &b.nodes).collect();
-    let edges: Vec<Edge> = got.batches.iter().flat_map(|b| b.edges.clone()).collect();
-    let node = |id: &str| nodes.iter().find(|n| n.id.to_string() == id).unwrap();
-
-    let checkout = node("python:.//py.shop.cart/checkout");
-    let loc = checkout.loc.as_ref().unwrap();
+    let langs: std::collections::BTreeSet<&str> =
+        graph.nodes().iter().map(|n| n.lang.as_str()).collect();
+    assert_eq!(langs.len(), 10, "{langs:?}");
+    let show = |id: &str| graph.show(&id.parse().unwrap()).unwrap();
+    let checkout = show("python:py.shop.cart/checkout");
+    let loc = checkout.node.loc.unwrap();
     assert_eq!((loc.file.as_str(), loc.line), ("py/shop/cart.py", 16));
-    assert!(node("clj:.//shop.core").langs.contains(&Lang::Clj));
-    let to_add = call(
-        &edges,
-        "python:.//py.shop.cart/checkout",
-        "python:.//py.shop.cart/Cart.add",
-    );
-    assert_eq!(to_add.unwrap().sites.len(), 2);
-
-    assert!(got.calls_out > 0, "calls to libraries are counted");
-    let known: std::collections::HashSet<_> = nodes.iter().map(|n| &n.id).collect();
-    assert!(edges.iter().all(|e| known.contains(&e.to)), "and left out");
-    assert!(got.batches.iter().all(|b| b.diagnostics.is_empty()));
+    let callees: Vec<String> = checkout.callees.iter().map(|n| n.id.to_string()).collect();
+    assert!(callees.contains(&"python:py.shop.cart/Cart.add".to_owned()));
+    let module = show("clojure:shop.core").node;
+    assert_eq!(module.loc.unwrap().file.as_str(), "src/shop/core.clj");
+    assert!(module.members > Some(0));
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// Al Dente re-indexes when a file it knows changes, so it has to know every
+/// kind of file Leña reads.
+#[test]
+fn both_know_the_same_languages() {
+    for ext in [
+        "bash", "clj", "cljc", "cljs", "go", "java", "js", "jsx", "php", "py", "rb", "rs", "sh",
+        "ts", "tsx", "md", "edn",
+    ] {
+        assert_eq!(
+            aldente_acquire::walk::language(&format!("a.{ext}")),
+            lena_core::state::language_for_extension(ext),
+            "{ext}"
+        );
+    }
 }
 
 #[cfg(unix)]
@@ -109,6 +109,8 @@ mod runs {
             assert_eq!((parts[3], parts[4]), (want.as_str(), "none"));
         }
         assert!(store.join("db").is_dir());
+        let root = std::fs::read_to_string(store.join("aldente-root")).unwrap();
+        assert_eq!(root, repo.display().to_string());
         assert_eq!(std::fs::read_dir(dir.join("stores")).unwrap().count(), 1);
         std::fs::remove_dir_all(dir).unwrap();
     }

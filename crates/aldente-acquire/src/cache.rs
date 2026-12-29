@@ -3,7 +3,7 @@
 use std::fs::{self, OpenOptions};
 use std::path::{Path, PathBuf};
 
-use aldente_model::cache::{CacheRemoval, CacheReport, CachedRepo, CachedSnapshot};
+use aldente_model::cache::{CacheRemoval, CacheReport, CachedIndex, CachedRepo};
 use aldente_model::doctor::CacheCheck;
 
 /// Environment variable that overrides the cache location (used by tests and
@@ -28,9 +28,8 @@ pub struct Layout {
     pub root: PathBuf,
     /// Remote clones: `repos/<host>/<owner>/<name>`.
     pub repos: PathBuf,
-    /// `snapshots/<hex>.lena` (or `.db`), where the key is `b3:<hex>` (no `:` in file
-    /// names, which Windows forbids).
-    pub snapshots: PathBuf,
+    /// Leña's index of each repository: `lena/<blake3 of its path>/`.
+    pub indexes: PathBuf,
     /// Scratch space, including git's empty config and template.
     pub tmp: PathBuf,
 }
@@ -38,21 +37,21 @@ pub struct Layout {
 impl Layout {
     /// Creates the layout under `root` if needed.
     ///
-    /// Example: `Layout::open("/c/aldente")` creates `/c/aldente/{repos,snapshots,tmp}`.
+    /// Example: `Layout::open("/c/aldente")` creates `/c/aldente/{repos,lena,tmp}`.
     pub fn open(root: &Path) -> std::io::Result<Layout> {
         let layout = Layout {
             root: root.to_path_buf(),
             repos: root.join("repos"),
-            snapshots: root.join("snapshots"),
+            indexes: root.join("lena"),
             tmp: root.join("tmp"),
         };
-        for dir in [&layout.repos, &layout.snapshots, &layout.tmp] {
+        for dir in [&layout.repos, &layout.indexes, &layout.tmp] {
             fs::create_dir_all(dir)?;
         }
         Ok(layout)
     }
 
-    /// Lists clones and snapshots with their sizes.
+    /// Lists clones and indexes with their sizes.
     ///
     /// Example: after cloning reitit, `repos` holds
     /// `CachedRepo { path: "github.com/metosin/reitit", .. }`.
@@ -60,46 +59,51 @@ impl Layout {
         let mut repos = Vec::new();
         find_clones(&self.repos, &self.repos, &mut repos);
         repos.sort();
-        let mut snapshots: Vec<CachedSnapshot> = fs::read_dir(&self.snapshots)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter_map(|e| {
-                let name = e.file_name().to_string_lossy().into_owned();
-                let key = format!(
-                    "b3:{}",
-                    name.strip_suffix(".lena").or(name.strip_suffix(".db"))?
-                );
-                Some(CachedSnapshot {
-                    key,
-                    bytes: size(&e.path()),
-                })
+        let mut indexes: Vec<CachedIndex> = children(&self.indexes)
+            .map(|dir| CachedIndex {
+                root: fs::read_to_string(dir.join("aldente-root")).ok(),
+                bytes: size(&dir),
             })
             .collect();
-        snapshots.sort();
+        indexes.sort();
         CacheReport {
             root: self.root.display().to_string(),
             repos,
-            snapshots,
+            indexes,
             bytes: size(&self.root),
         }
     }
 
-    /// Housekeeping: empties `tmp`. (Snapshot pruning arrives with snapshots.)
+    /// Removes what nothing will use again: temporary files, indexes of
+    /// directories that are gone or that were never finished, and the
+    /// snapshots older versions of Al Dente wrote.
     ///
     /// Example: a leftover `tmp/x` is removed and listed as `tmp/x`.
     pub fn gc(&self) -> std::io::Result<CacheRemoval> {
-        remove_children(&self.root, &[&self.tmp])
+        let stale = children(&self.indexes).filter(|dir| {
+            let root = fs::read_to_string(dir.join("aldente-root"));
+            !root.is_ok_and(|r| Path::new(&r).is_dir())
+        });
+        let old = children(&self.root.join("snapshots"));
+        remove(&self.root, children(&self.tmp).chain(stale).chain(old))
     }
 
-    /// Removes every clone, snapshot and temporary file. The cache directory
+    /// Removes every clone, index and temporary file. The cache directory
     /// itself stays. Symlinks inside are removed, never followed.
     ///
-    /// Example: with one clone and one snapshot, `removed` lists
-    /// `repos/github.com` and `snapshots/<hex>.db`.
+    /// Example: with one clone and one index, `removed` lists
+    /// `lena/<hash>` and `repos/github.com`.
     pub fn clear(&self) -> std::io::Result<CacheRemoval> {
-        remove_children(&self.root, &[&self.repos, &self.snapshots, &self.tmp])
+        let old = self.root.join("snapshots");
+        let dirs = [&self.repos, &self.indexes, &self.tmp, &old];
+        remove(&self.root, dirs.into_iter().flat_map(|d| children(d)))
     }
+}
+
+/// The paths directly in `dir`; none if it does not exist.
+fn children(dir: &Path) -> impl Iterator<Item = PathBuf> + use<> {
+    let entries = fs::read_dir(dir).into_iter().flatten().flatten();
+    entries.map(|e| e.path())
 }
 
 /// Collects directories under `dir` that contain `.git`, without descending
@@ -143,29 +147,25 @@ fn size(path: &Path) -> u64 {
         .sum()
 }
 
-/// Removes the children of each directory in `dirs`, reporting them relative
-/// to `root`, sorted.
+/// Removes `paths`, reporting them relative to `root`, sorted.
 ///
-/// Example: `remove_children(root, &[tmp])` with `tmp/a` gives `removed: ["tmp/a"]`.
-fn remove_children(root: &Path, dirs: &[&Path]) -> std::io::Result<CacheRemoval> {
+/// Example: `remove(root, [root.join("tmp/a")])` gives `removed: ["tmp/a"]`.
+fn remove(root: &Path, paths: impl Iterator<Item = PathBuf>) -> std::io::Result<CacheRemoval> {
     let mut removal = CacheRemoval {
         removed: Vec::new(),
         bytes: 0,
     };
-    for dir in dirs {
-        for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
-            let path = entry.path();
-            removal.bytes += size(&path);
-            if entry.file_type()?.is_dir() {
-                fs::remove_dir_all(&path)?;
-            } else {
-                fs::remove_file(&path)?;
-            }
-            let rel = path.strip_prefix(root).unwrap_or(&path);
-            removal
-                .removed
-                .push(rel.to_string_lossy().replace('\\', "/"));
+    for path in paths {
+        removal.bytes += size(&path);
+        if path.symlink_metadata()?.is_dir() {
+            fs::remove_dir_all(&path)?;
+        } else {
+            fs::remove_file(&path)?;
         }
+        let rel = path.strip_prefix(root).unwrap_or(&path);
+        removal
+            .removed
+            .push(rel.to_string_lossy().replace('\\', "/"));
     }
     removal.removed.sort();
     Ok(removal)
@@ -250,9 +250,17 @@ mod tests {
         let clone = layout.repos.join("github.com").join("a").join("b");
         fs::create_dir_all(clone.join(".git")).unwrap();
         fs::write(clone.join("x.clj"), "12345").unwrap();
-        fs::write(layout.snapshots.join("00.db"), "123").unwrap();
-        fs::create_dir_all(layout.snapshots.join("01.lena/store")).unwrap();
-        fs::write(layout.snapshots.join("01.lena/store/x"), "12").unwrap();
+        let index = |name: &str, of: &Path| {
+            let dir = layout.indexes.join(name);
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join("aldente-root"), of.display().to_string()).unwrap();
+            fs::write(dir.join("db"), "123").unwrap();
+        };
+        index("00", &root);
+        index("01", &root.join("deleted-repo"));
+        fs::create_dir_all(layout.indexes.join("02.new-7")).unwrap();
+        fs::create_dir_all(root.join("snapshots")).unwrap();
+        fs::write(root.join("snapshots/old.db"), "123").unwrap();
         fs::write(layout.tmp.join("leftover"), "1").unwrap();
 
         let report = layout.list();
@@ -263,31 +271,26 @@ mod tests {
                 bytes: 5
             }]
         );
+        assert_eq!(report.indexes.len(), 3);
+        let here = root.display().to_string();
+        assert!(report.indexes.contains(&CachedIndex {
+            bytes: here.len() as u64 + 3,
+            root: Some(here),
+        }));
+
         assert_eq!(
-            report.snapshots,
+            layout.gc().unwrap().removed,
             [
-                CachedSnapshot {
-                    key: "b3:00".into(),
-                    bytes: 3
-                },
-                CachedSnapshot {
-                    key: "b3:01".into(),
-                    bytes: 2
-                }
+                "lena/01",
+                "lena/02.new-7",
+                "snapshots/old.db",
+                "tmp/leftover"
             ]
         );
-        assert_eq!(report.bytes, 11);
-
-        let gc = layout.gc().unwrap();
-        assert_eq!(gc.removed, ["tmp/leftover"]);
         assert!(clone.exists());
 
         let cleared = layout.clear().unwrap();
-        assert_eq!(
-            cleared.removed,
-            ["repos/github.com", "snapshots/00.db", "snapshots/01.lena"]
-        );
-        assert_eq!(cleared.bytes, 10);
+        assert_eq!(cleared.removed, ["lena/00", "repos/github.com"]);
         assert!(layout.repos.exists() && fs::read_dir(&layout.repos).unwrap().next().is_none());
         fs::remove_dir_all(root).unwrap();
     }

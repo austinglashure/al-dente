@@ -38,7 +38,7 @@ fn schema_envelope_json_wraps_the_schema_in_a_valid_envelope() {
     let output = run(&["schema", "envelope", "--json"]);
     assert_eq!(output.status.code(), Some(0));
     let envelope = stdout_json(&output);
-    assert_eq!(envelope["schema"], "aldente/schema/v1");
+    assert_eq!(envelope["schema"], "aldente/schema/v2");
     assert_eq!(envelope["ok"], true);
     let schema = &envelope["data"];
     assert!(jsonschema::meta::is_valid(schema));
@@ -55,40 +55,21 @@ fn schema_without_name_lists_names() {
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(
         String::from_utf8(output.stdout).unwrap(),
-        "analyze\nblindspots\ncache\ncache-removal\nchecklist\nchurn\ncommunities\ncoverage\ncrater\ncycles\ndeadcode\ndoctor\nenvelope\nfind\ngraph\nhotspots\nlib-usage\nlibs\nmetrics\nopen\nrankings\nserve\nshow\nsnapshot\ntrace\nunit-links\nunits\n"
+        "cache\ncache-removal\ndoctor\nenvelope\nfind\ngraph\nserve\nshow\n"
     );
 
     let output = run(&["schema", "--json"]);
     assert_eq!(
         stdout_json(&output)["data"],
         serde_json::json!([
-            "analyze",
-            "blindspots",
             "cache",
             "cache-removal",
-            "checklist",
-            "churn",
-            "communities",
-            "coverage",
-            "crater",
-            "cycles",
-            "deadcode",
             "doctor",
             "envelope",
             "find",
             "graph",
-            "hotspots",
-            "lib-usage",
-            "libs",
-            "metrics",
-            "open",
-            "rankings",
             "serve",
-            "show",
-            "snapshot",
-            "trace",
-            "unit-links",
-            "units",
+            "show"
         ])
     );
 }

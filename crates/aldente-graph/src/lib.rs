@@ -1,14 +1,378 @@
-//! The graph build: merges adapter facts across units, links across units,
-//! rolls edges up to namespace and unit level, and runs the whole pipeline.
+//! A repository's modules, definitions and calls in memory, and the
+//! questions the GUI asks about them.
 
-pub mod adjacency;
-pub mod build;
-pub mod cache;
-pub mod pipeline;
-pub mod query;
-pub mod rollup;
-pub mod snapshot;
-pub mod summary;
-pub mod tree;
+use std::collections::HashMap;
 
-pub use build::{Graph, build};
+use aldente_model::{Edge, FindResult, GraphPayload, Neighbor, Node, NodeId, ShowResult};
+
+/// The most nodes one payload may carry; the canvas is unreadable long before.
+pub const MAX_NODES: usize = 2000;
+/// The most calls one payload may carry.
+pub const MAX_EDGES: usize = 10_000;
+
+/// Everything the GUI can show. Nodes are referred to by position; every list
+/// is sorted, so a node's calls are found by binary search.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Graph {
+    /// Sorted by ID: a module comes right before its definitions.
+    nodes: Vec<Node>,
+    /// The position of each node's module (its own for a module).
+    module: Vec<usize>,
+    /// `(caller, callee, 1)` between definitions.
+    calls: Calls,
+    /// `(caller, callee, pairs of definitions)` between different modules.
+    module_calls: Calls,
+}
+
+/// Weighted calls, sorted from both ends.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Calls {
+    by_caller: Vec<(usize, usize, u64)>,
+    /// `(callee, caller, weight)`.
+    by_callee: Vec<(usize, usize, u64)>,
+}
+
+impl Calls {
+    fn new(mut by_caller: Vec<(usize, usize, u64)>) -> Calls {
+        by_caller.sort_unstable();
+        let mut by_callee: Vec<_> = by_caller.iter().map(|&(a, b, n)| (b, a, n)).collect();
+        by_callee.sort_unstable();
+        Calls {
+            by_caller,
+            by_callee,
+        }
+    }
+
+    /// `(callee, weight)` for each call `i` makes.
+    fn from(&self, i: usize) -> impl Iterator<Item = (usize, u64)> {
+        of(&self.by_caller, i)
+    }
+
+    /// `(caller, weight)` for each call to `i`.
+    fn to(&self, i: usize) -> impl Iterator<Item = (usize, u64)> {
+        of(&self.by_callee, i)
+    }
+
+    /// The weight of all calls from and to `i`.
+    fn degree(&self, i: usize) -> u64 {
+        self.from(i).chain(self.to(i)).map(|(_, n)| n).sum()
+    }
+}
+
+/// The entries starting with `i` in a sorted list.
+fn of(list: &[(usize, usize, u64)], i: usize) -> impl Iterator<Item = (usize, u64)> {
+    let start = list.partition_point(|e| e.0 < i);
+    list[start..]
+        .iter()
+        .take_while(move |e| e.0 == i)
+        .map(|e| (e.1, e.2))
+}
+
+impl Graph {
+    /// Builds the graph. Two nodes with one ID become the one defined first
+    /// (a Go package spans files; a function may be defined twice). A
+    /// definition's module is added if it is missing, and a call with an end
+    /// that is not a node is left out.
+    ///
+    /// Example: nodes `go:a/f` and `go:b/g` with the call `f → g` give four
+    /// nodes, and one call between the modules `a` and `b`.
+    pub fn new(mut nodes: Vec<Node>, calls: impl IntoIterator<Item = (NodeId, NodeId)>) -> Graph {
+        let modules: Vec<Node> = nodes
+            .iter()
+            .filter(|n| !n.id.is_module())
+            .map(|n| Node {
+                loc: n.loc.clone(),
+                ..Node::new(n.id.to_module())
+            })
+            .collect();
+        nodes.extend(modules);
+        nodes.sort_by(|a, b| (&a.id, &a.loc).cmp(&(&b.id, &b.loc)));
+        nodes.dedup_by(|later, first| later.id == first.id);
+
+        let mut module = Vec::with_capacity(nodes.len());
+        let mut last = 0;
+        for i in 0..nodes.len() {
+            if nodes[i].id.is_module() {
+                last = i;
+                nodes[i].members = Some(0);
+            } else if let Some(n) = &mut nodes[last].members {
+                *n += 1;
+            }
+            module.push(last);
+        }
+        let mut graph = Graph {
+            nodes,
+            module,
+            ..Graph::default()
+        };
+        let mut pairs: Vec<(usize, usize, u64)> = calls
+            .into_iter()
+            .filter_map(|(a, b)| Some((graph.position(&a)?, graph.position(&b)?, 1)))
+            .collect();
+        pairs.sort_unstable();
+        pairs.dedup();
+        let mut between: HashMap<(usize, usize), u64> = HashMap::new();
+        for (a, b, _) in &pairs {
+            let ends = (graph.module[*a], graph.module[*b]);
+            if ends.0 != ends.1 {
+                *between.entry(ends).or_default() += 1;
+            }
+        }
+        graph.calls = Calls::new(pairs);
+        graph.module_calls = Calls::new(between.into_iter().map(|((a, b), n)| (a, b, n)).collect());
+        graph
+    }
+
+    fn position(&self, id: &NodeId) -> Option<usize> {
+        self.nodes.binary_search_by(|n| n.id.cmp(id)).ok()
+    }
+
+    /// Every node, sorted by ID.
+    pub fn nodes(&self) -> &[Node] {
+        &self.nodes
+    }
+
+    /// One node.
+    pub fn node(&self, id: &NodeId) -> Option<&Node> {
+        self.position(id).map(|i| &self.nodes[i])
+    }
+
+    /// The `top` modules with the most calls in and out, and the calls
+    /// between them.
+    ///
+    /// Example: `modules(300)` on a repository with 2,000 modules gives the
+    /// 300 busiest, `truncated`.
+    pub fn modules(&self, top: usize) -> GraphPayload {
+        let all = (0..self.nodes.len()).filter(|&i| self.module[i] == i);
+        self.busiest(all.collect(), top, &self.module_calls)
+    }
+
+    /// The `top` definitions of a module with the most calls in and out, and
+    /// the calls between them; `None` if there is no such module.
+    ///
+    /// Example: `definitions(&"go:main".parse()?, 200)`.
+    pub fn definitions(&self, module: &NodeId, top: usize) -> Option<GraphPayload> {
+        let m = self.position(module).filter(|&m| self.module[m] == m)?;
+        let members = (m + 1..self.nodes.len()).take_while(|&i| self.module[i] == m);
+        Some(self.busiest(members.collect(), top, &self.calls))
+    }
+
+    /// The `top` of `candidates` with the most `calls`, ties by ID, and the
+    /// heaviest [`MAX_EDGES`] calls between them. Calls to itself are not drawn.
+    fn busiest(&self, mut candidates: Vec<usize>, top: usize, calls: &Calls) -> GraphPayload {
+        let total = candidates.len();
+        candidates.sort_by_cached_key(|&i| (std::cmp::Reverse(calls.degree(i)), i));
+        candidates.truncate(top.min(MAX_NODES));
+        candidates.sort_unstable();
+        let mut edges: Vec<(usize, usize, u64)> = candidates
+            .iter()
+            .flat_map(|&a| calls.from(a).map(move |(b, n)| (a, b, n)))
+            .filter(|(a, b, _)| a != b && candidates.binary_search(b).is_ok())
+            .collect();
+        let truncated = candidates.len() < total || edges.len() > MAX_EDGES;
+        if edges.len() > MAX_EDGES {
+            edges.sort_by_key(|&(a, b, n)| (std::cmp::Reverse(n), a, b));
+            edges.truncate(MAX_EDGES);
+            edges.sort_unstable();
+        }
+        GraphPayload {
+            nodes: candidates.iter().map(|&i| self.nodes[i].clone()).collect(),
+            edges: edges
+                .into_iter()
+                .map(|(a, b, count)| Edge {
+                    from: self.nodes[a].id.clone(),
+                    to: self.nodes[b].id.clone(),
+                    count,
+                })
+                .collect(),
+            truncated,
+        }
+    }
+
+    /// A node with its direct callers and callees: modules for a module,
+    /// definitions for a definition.
+    ///
+    /// Example: `show(&"python:cart/checkout".parse()?)` has callee `Cart.add`.
+    pub fn show(&self, id: &NodeId) -> Option<ShowResult> {
+        let i = self.position(id)?;
+        let calls = if self.module[i] == i {
+            &self.module_calls
+        } else {
+            &self.calls
+        };
+        let neighbor = |(j, _): (usize, u64)| Neighbor {
+            id: self.nodes[j].id.clone(),
+            name: self.nodes[j].name.clone(),
+        };
+        Some(ShowResult {
+            node: self.nodes[i].clone(),
+            callers: calls.to(i).map(neighbor).collect(),
+            callees: calls.from(i).map(neighbor).collect(),
+        })
+    }
+
+    /// The first `limit` nodes whose name or ID contains `text`, ignoring case.
+    ///
+    /// Example: `search("cart", 50)` finds the module `shop.cart`, what it
+    /// defines, and `newCart` anywhere.
+    pub fn search(&self, text: &str, limit: usize) -> FindResult {
+        let text = text.to_lowercase();
+        // The ID contains the name.
+        let mut hits = self
+            .nodes
+            .iter()
+            .filter(|n| n.id.to_string().to_lowercase().contains(&text));
+        let matches = hits.by_ref().take(limit).cloned().collect();
+        FindResult {
+            matches,
+            truncated: hits.next().is_some(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use aldente_model::{Location, RepoPath};
+
+    fn id(s: &str) -> NodeId {
+        s.parse().unwrap()
+    }
+
+    fn node(s: &str, line: u32) -> Node {
+        Node {
+            loc: Some(Location {
+                file: RepoPath::parse("a").unwrap(),
+                line,
+                end_line: line,
+            }),
+            ..Node::new(id(s))
+        }
+    }
+
+    fn graph(nodes: &[&str], calls: &[(&str, &str)]) -> Graph {
+        Graph::new(
+            nodes.iter().map(|s| node(s, 1)).collect(),
+            calls.iter().map(|(a, b)| (id(a), id(b))),
+        )
+    }
+
+    /// Three modules; `a` calls `b` through two pairs, `c` is called once.
+    fn sample() -> Graph {
+        graph(
+            &["go:a/f", "go:a/g", "go:b/h", "go:c/k"],
+            &[
+                ("go:a/f", "go:b/h"),
+                ("go:a/f", "go:b/h"),
+                ("go:a/g", "go:b/h"),
+                ("go:a/f", "go:a/g"),
+                ("go:a/f", "go:a/f"),
+                ("go:b/h", "go:c/k"),
+                ("go:b/h", "go:gone/x"),
+            ],
+        )
+    }
+
+    fn shape(p: &GraphPayload) -> (Vec<String>, Vec<(String, String, u64)>) {
+        (
+            p.nodes.iter().map(|n| n.id.to_string()).collect(),
+            p.edges
+                .iter()
+                .map(|e| (e.from.to_string(), e.to.to_string(), e.count))
+                .collect(),
+        )
+    }
+
+    fn names(list: &[Neighbor]) -> Vec<&str> {
+        list.iter().map(|n| n.name.as_str()).collect()
+    }
+
+    #[test]
+    fn modules_are_linked_by_how_many_pairs_call_each_other() {
+        let p = sample().modules(300);
+        let (nodes, edges) = shape(&p);
+        assert_eq!(nodes, ["go:a", "go:b", "go:c"]);
+        let edge = |a: &str, b: &str, n| (a.to_owned(), b.to_owned(), n);
+        assert_eq!(edges, [edge("go:a", "go:b", 2), edge("go:b", "go:c", 1)]);
+        assert_eq!(p.nodes[0].members, Some(2));
+        assert!(!p.truncated);
+    }
+
+    #[test]
+    fn only_the_busiest_modules_are_kept() {
+        let p = sample().modules(2);
+        assert_eq!(shape(&p).0, ["go:a", "go:b"]);
+        assert_eq!(p.edges.len(), 1, "no call to a module that is not there");
+        assert!(p.truncated);
+    }
+
+    #[test]
+    fn a_module_opens_into_its_definitions() {
+        let g = sample();
+        let p = g.definitions(&id("go:a"), 200).unwrap();
+        let (nodes, edges) = shape(&p);
+        assert_eq!(nodes, ["go:a/f", "go:a/g"]);
+        assert_eq!(edges, [("go:a/f".into(), "go:a/g".into(), 1)]);
+        assert!(!p.truncated);
+        assert!(g.definitions(&id("go:a"), 1).unwrap().truncated);
+        assert_eq!(g.definitions(&id("go:a/f"), 200), None);
+        assert_eq!(g.definitions(&id("go:z"), 200), None);
+    }
+
+    #[test]
+    fn a_node_has_its_callers_and_callees() {
+        let g = sample();
+        let h = g.show(&id("go:b/h")).unwrap();
+        assert_eq!(names(&h.callers), ["f", "g"]);
+        assert_eq!(names(&h.callees), ["k"], "and not the undefined one");
+        let b = g.show(&id("go:b")).unwrap();
+        assert_eq!(
+            (names(&b.callers), names(&b.callees)),
+            (vec!["a"], vec!["c"])
+        );
+        assert_eq!(g.show(&id("go:gone/x")), None);
+    }
+
+    #[test]
+    fn search_ignores_case_and_says_when_there_is_more() {
+        let g = graph(&["go:shop/NewCart", "go:cart/add", "go:shop/pay"], &[]);
+        let found = |q, n| {
+            let r = g.search(q, n);
+            let ids: Vec<String> = r.matches.iter().map(|n| n.id.to_string()).collect();
+            (ids, r.truncated)
+        };
+        let all = vec![
+            "go:cart".into(),
+            "go:cart/add".into(),
+            "go:shop/NewCart".into(),
+        ];
+        assert_eq!(found("CART", 3), (all, false));
+        assert_eq!(found("cart", 1), (vec!["go:cart".into()], true));
+        assert_eq!(found("nothing", 9), (vec![], false));
+    }
+
+    #[test]
+    fn the_first_of_two_definitions_wins() {
+        let g = Graph::new(vec![node("go:a/f", 9), node("go:a/f", 2)], []);
+        let line = |s: &str| g.node(&id(s)).unwrap().loc.as_ref().unwrap().line;
+        assert_eq!((line("go:a/f"), line("go:a")), (2, 2));
+        assert_eq!(g.node(&id("go:a")).unwrap().members, Some(1));
+    }
+
+    #[test]
+    fn a_payload_stays_within_its_limits() {
+        // 110 functions that all call each other: 11,990 calls.
+        let names: Vec<String> = (0..110).map(|i| format!("go:a/f{i}")).collect();
+        let ids: Vec<&str> = names.iter().map(String::as_str).collect();
+        let mut calls = Vec::new();
+        for a in &ids {
+            calls.extend(ids.iter().map(|b| (*a, *b)));
+        }
+        let p = graph(&ids, &calls).definitions(&id("go:a"), 9_999).unwrap();
+        assert_eq!((p.nodes.len(), p.edges.len()), (110, MAX_EDGES));
+        assert!(p.truncated);
+        let many: Vec<String> = (0..MAX_NODES + 1).map(|i| format!("go:m{i}")).collect();
+        let many: Vec<&str> = many.iter().map(String::as_str).collect();
+        assert_eq!(graph(&many, &[]).modules(9_999).nodes.len(), MAX_NODES);
+    }
+}

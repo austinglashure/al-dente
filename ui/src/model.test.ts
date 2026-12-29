@@ -1,29 +1,24 @@
 import { expect, test } from 'vitest';
 import { fill, moduleOf, newGraph } from './model';
 
-test('the canvas shows modules, functions and calls, nothing else', () => {
+test('the canvas shows the nodes and calls it was given, and only those', () => {
   const g = newGraph();
   g.addNode('old', { label: '', x: 0, y: 0, size: 1, color: '' });
   fill(g, {
     nodes: [
-      { id: 'unit:.', kind: 'unit', name: '.' },
-      { id: 'go:.//a', kind: 'namespace', name: 'a', members: 3 },
-      { id: 'go:.//a/f', kind: 'symbol', name: 'f' },
+      { id: 'go:a', kind: 'module', name: 'a', lang: 'go', members: 3 },
+      { id: 'go:b', kind: 'module', name: 'b', lang: 'go', members: 1 },
     ],
-    edges: [
-      { from: 'go:.//a', to: 'go:.//a/f', kind: 'contains' },
-      { from: 'go:.//a/f', to: 'go:.//a', kind: 'calls' },
-      { from: 'go:.//a/f', to: 'go:.//a/f', kind: 'calls' },
-      { from: 'go:.//a/f', to: 'go:.//gone', kind: 'calls' },
-    ],
+    edges: [{ from: 'go:a', to: 'go:b', count: 4 }],
     truncated: false,
   });
-  expect(g.nodes()).toEqual(['go:.//a', 'go:.//a/f']);
+  expect(g.nodes()).toEqual(['go:a', 'go:b']);
+  expect(g.getNodeAttribute('go:a', 'size')).toBeGreaterThan(g.getNodeAttribute('go:b', 'size'));
   expect(g.size).toBe(1);
 });
 
 test('a function belongs to its module', () => {
-  expect(moduleOf('clj:.//shop.core/checkout')).toBe('clj:.//shop.core');
-  expect(moduleOf('clj:.//shop.core//')).toBe('clj:.//shop.core');
-  expect(moduleOf('rust:.//till::tax')).toBe('rust:.//till::tax');
+  expect(moduleOf('clojure:shop.core/checkout')).toBe('clojure:shop.core');
+  expect(moduleOf('clojure:shop.core//')).toBe('clojure:shop.core');
+  expect(moduleOf('rust:till::tax')).toBe('rust:till::tax');
 });

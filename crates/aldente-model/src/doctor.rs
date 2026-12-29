@@ -1,20 +1,20 @@
 //! The `data` shape of `aldente doctor`: whether the external tools and the
 //! cache directory are usable on this machine.
 //!
-//! Unlike snapshot data, this describes the machine, so it carries absolute
+//! Unlike an index, this describes the machine, so it carries absolute
 //! paths (where each tool and the cache were found).
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// The full doctor report. `tools` is sorted by name.
+/// The full doctor report. Both lists are sorted by name.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[schemars(transform = crate::schema::all_keys_required)]
 pub struct DoctorReport {
     pub tools: Vec<ToolCheck>,
-    /// Leña's language adapters, sorted by name. Optional: a missing one
-    /// means its languages are not analyzed, not that doctor fails.
-    pub adapters: Vec<ToolCheck>,
+    /// Leña's language adapters and what they need. A missing one means its
+    /// languages are not shown, not that doctor fails.
+    pub optional: Vec<ToolCheck>,
     pub cache: CacheCheck,
     pub platform: Platform,
 }
@@ -32,7 +32,7 @@ impl DoctorReport {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[schemars(transform = crate::schema::all_keys_required)]
 pub struct ToolCheck {
-    /// `git`, `clj-kondo` or a `lena-adapter-*`.
+    /// `git`, `lena`, `lena-adapter-*` or `clj-kondo`.
     pub name: String,
     pub status: ToolStatus,
     /// Absolute path of the executable found on `PATH`.

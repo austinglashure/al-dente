@@ -8,11 +8,11 @@ export interface Loc {
 
 export interface GNode {
   id: string;
-  kind: string;
+  kind: 'module' | 'definition';
   name: string;
-  /** The module a function is in. */
-  namespace?: string;
-  langs?: string[];
+  lang: string;
+  /** The module a definition is in. */
+  module?: string;
   loc?: Loc;
   doc?: string;
   signature?: string;
@@ -23,8 +23,8 @@ export interface GNode {
 export interface GEdge {
   from: string;
   to: string;
-  kind: string;
-  count?: number;
+  /** Between modules: how many pairs of definitions call each other. */
+  count: number;
 }
 
 export interface Payload {

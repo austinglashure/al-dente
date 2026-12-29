@@ -1,4 +1,4 @@
-//! `serve --timings`: one stderr line per request with its wall time.
+//! `--timings`: one stderr line per request with its wall time.
 
 use std::time::Duration;
 
@@ -40,15 +40,12 @@ mod tests {
     fn a_request_line_has_method_path_status_time_and_size() {
         let line = request_line(
             "GET",
-            "/api/v1/neighborhood?id=clj:.//a/b",
+            "/api/v1/node?id=go:a/b",
             200,
             Duration::from_micros(12_345),
             Some(2048),
         );
-        assert_eq!(
-            line,
-            "timing GET /api/v1/neighborhood?id=clj:.//a/b 200 12.3ms 2048B"
-        );
+        assert_eq!(line, "timing GET /api/v1/node?id=go:a/b 200 12.3ms 2048B");
     }
 
     #[test]

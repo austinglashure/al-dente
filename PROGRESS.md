@@ -2,7 +2,7 @@
 
 Update at the end of every session: tick finished work packages, add a dated note. Notes are for the next session: what was decided, what surprised you, what is half done.
 
-**Current:** Phase L (Leña integration, D13), re-planned for Leña 0.3.0 on 2026-12-28 (D16): WPL.5 to WPL.7 no longer wait on Leña; WPL.8's incremental half waits on the re-index fix (U5). Security items are deferred while Al Dente is used on trusted repositories only (D16). Scale is judged at the test standard (D15). Phase 5 stays open alongside: WP5.7, UI changes from dogfooding; WP5.6 closes when the changes Austin marks blocking are done. Phase 0 to Phase 4 done; WP5.1–WP5.5 done. CI is green on Linux and macOS; Windows is paused and non-blocking (see the 2026-11-20 notes).
+**Current:** Al Dente is only a UI over Leña's graph (D17, D18). The analyzer and its commands are removed. Phases 0 to 4 and 6 to 11 below describe the analyzer; what of them to keep, move to Leña or drop is a question for Austin. CI is green on Linux and macOS as of the last push; Windows is paused and non-blocking (see the 2026-11-20 notes).
 
 ## Phase 0. Foundations
 - [x] WP0.1 Workspace, license, CI
@@ -81,11 +81,9 @@ Update at the end of every session: tick finished work packages, add a dated not
 - [ ] WPL.8 Indexing through Leña (full indexing and `doctor` done; incremental needs the U5 fix)
 - [ ] WPL.9 Languages in the explorer (built; waiting for Austin to try it)
 - [ ] WPL.11 Leña as the analyzer behind a basic GUI (D17; built, waiting for Austin to try it)
-- [ ] WPL.10 Remove the SQLite path (Austin approves)
+- [x] WPL.10 Remove the SQLite path (went with the analyzer, D18)
 - [ ] WPL.11 Milestone ML
-- [ ] WPL.12 Parity harness (needs C2–C4)
-- [ ] WPL.13 Switch the Clojure default
-- [ ] WPL.14 Retire `aldente-clj` (Austin approves)
+- [x] WPL.12 to WPL.14 Parity harness, Clojure switch, retiring `aldente-clj`: replaced by removing the analyzer (D18; built, waiting for Austin to approve the merge)
 
 Upstream Leña PRs (Austin), in the order to do them. Status is Leña 0.3.0's; definitions in `docs/plan/13-lena-integration.md`.
 
@@ -188,6 +186,12 @@ Leña enhancements (D14; Austin; not blocking; definitions in `13-lena-integrati
 
 (Newest first. `YYYY-MM-DD WPx.y: note`.)
 
+- 2026-12-29 **D18** (branch `chore/remove-analyzer`, from `feat/lena-backend`, not merged): **the analyzer is gone; Al Dente is only the UI.** About 52,000 lines and 63 dependencies fewer; six crates and about 7,400 lines of Rust are left.
+  - `aldente-graph` is one file: sorted nodes, calls by position, and the questions the UI asks. `aldente-lena` runs Leña (`index.rs`) and reads its store (`read.rs`). The API is `/graph`, `/expand`, `/node`, `/search` and `/source`.
+  - **Tests:** those of removed features went with them (533 Rust tests before, 119 now). Kept: hostile paths, symlinks, huge files, hardened git, the server's token, `Host`, `Origin`, CSP and source checks.
+  - **Fixed on the way:** `Cargo.toml` is now part of what decides whether to index again, because Leña's Rust adapter takes module names from it. Every repository is indexed once more after this change.
+  - `cache gc` removes indexes of directories that are gone, unfinished indexes and the old snapshots. Do not run it while another Al Dente is indexing.
+  - **Checked** with the real Leña 0.3.0 on this repository and on Leña's own (133 modules). Not checked: macOS, Windows, and Python's standard library again.
 - 2026-12-29 WPL.11 (branch `feat/lena-backend`, from `feat/lena-languages`, not merged): **launching Al Dente runs `lena index` and shows its store** (D17). `aldente_lena::index` runs Leña and reads the store; `aldente-cli/src/commands/indexed.rs` decides when to index again. Tests use a stand-in `lena` (`aldente-lena/examples/fake_lena.rs`) that writes a real store from recorded facts.
   - **Removed:** most of `ui/src`, its tests and browser tests, `elkjs`, and CI's large-graph UI step. The server's endpoints for those features remain, unused by the GUI. `ui/scripts/milestone.mjs` and `m5-walkthrough.mjs` drive the old GUI and no longer work.
   - **Measured** on Python's standard library (6 cores, low priority): first launch 291 s, 5.4 GB peak, 4.8 GB store; next launch 15 s, 3.1 GB. This repository: 5.5 s (debug build).

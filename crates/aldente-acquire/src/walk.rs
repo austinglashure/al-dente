@@ -6,7 +6,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use aldente_model::{Diagnostic, DiagnosticCode, Lang, RepoPath};
+use aldente_model::{Diagnostic, DiagnosticCode, RepoPath};
 use ignore::{DirEntry, WalkBuilder};
 
 /// Per-file and per-run caps.
@@ -48,130 +48,36 @@ pub const DENY_DIRS: &[&str] = &[
 /// installed packages, not the repository's code.
 const VENV_MARKER: &str = "pyvenv.cfg";
 
-/// What a kept file is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum FileKind {
-    Source(SourceExt),
-    Manifest(Manifest),
-    /// A `Dockerfile`: marks its unit as a service.
-    Dockerfile,
-}
-
-/// Source file extensions the adapters read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum SourceExt {
-    Clj,
-    Cljs,
-    Cljc,
-    /// Babashka scripts, analyzed as Clojure.
-    Bb,
-    Bash,
-    Go,
-    Java,
-    Javascript,
-    Php,
-    Python,
-    Ruby,
-    Rust,
-    Typescript,
-}
-
-impl SourceExt {
-    /// The languages a file with this extension is analyzed as.
-    ///
-    /// Example: `SourceExt::Cljc.langs()` is `[Clj, Cljs]`.
-    pub fn langs(self) -> &'static [Lang] {
-        match self {
-            SourceExt::Clj | SourceExt::Bb => &[Lang::Clj],
-            SourceExt::Cljs => &[Lang::Cljs],
-            SourceExt::Cljc => &[Lang::Clj, Lang::Cljs],
-            SourceExt::Bash => &[Lang::Bash],
-            SourceExt::Go => &[Lang::Go],
-            SourceExt::Java => &[Lang::Java],
-            SourceExt::Javascript => &[Lang::Javascript],
-            SourceExt::Php => &[Lang::Php],
-            SourceExt::Python => &[Lang::Python],
-            SourceExt::Ruby => &[Lang::Ruby],
-            SourceExt::Rust => &[Lang::Rust],
-            SourceExt::Typescript => &[Lang::Typescript],
-        }
-    }
-
-    /// Whether the Clojure adapter reads it. Clojure files must lie under a
-    /// source root of their unit; the other languages have no roots yet.
-    ///
-    /// Example: `SourceExt::Bb.is_clojure()` is `true`; `SourceExt::Go.is_clojure()` is `false`.
-    pub fn is_clojure(self) -> bool {
-        self.langs().iter().any(|l| l.family() == Lang::Clj)
-    }
-}
-
-/// Build manifests that make a directory a unit.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Manifest {
-    BbEdn,
-    DepsEdn,
-    ProjectClj,
-    ShadowCljs,
-}
-
-impl Manifest {
-    /// Every manifest, sorted by file name.
-    pub const ALL: [Manifest; 4] = [
-        Manifest::BbEdn,
-        Manifest::DepsEdn,
-        Manifest::ProjectClj,
-        Manifest::ShadowCljs,
-    ];
-
-    /// The file name.
-    ///
-    /// Example: `Manifest::ShadowCljs.file_name()` is `"shadow-cljs.edn"`.
-    pub fn file_name(self) -> &'static str {
-        match self {
-            Manifest::BbEdn => "bb.edn",
-            Manifest::DepsEdn => "deps.edn",
-            Manifest::ProjectClj => "project.clj",
-            Manifest::ShadowCljs => "shadow-cljs.edn",
-        }
-    }
-}
-
-/// Classifies a file by name. Other files are not read at all.
+/// The language of a file, by its extension: the ones Leña reads, under the
+/// names it uses (a test in `aldente-lena` compares the two lists).
 ///
-/// Example: `classify("project.clj")` is `Some(Manifest(ProjectClj))`;
-/// `classify("core.cljc")` is `Some(Source(Cljc))`; `classify("a.md")` is `None`.
-pub fn classify(name: &str) -> Option<FileKind> {
-    if let Some(m) = Manifest::ALL.into_iter().find(|m| m.file_name() == name) {
-        return Some(FileKind::Manifest(m));
-    }
-    if name == "Dockerfile" {
-        return Some(FileKind::Dockerfile);
-    }
-    let ext = match name.rsplit_once('.')?.1 {
-        "clj" => SourceExt::Clj,
-        "cljs" => SourceExt::Cljs,
-        "cljc" => SourceExt::Cljc,
-        "bb" => SourceExt::Bb,
-        "sh" | "bash" => SourceExt::Bash,
-        "go" => SourceExt::Go,
-        "java" => SourceExt::Java,
-        "js" | "jsx" | "mjs" | "cjs" => SourceExt::Javascript,
-        "php" => SourceExt::Php,
-        "py" => SourceExt::Python,
-        "rb" => SourceExt::Ruby,
-        "rs" => SourceExt::Rust,
-        "ts" | "tsx" | "mts" | "cts" => SourceExt::Typescript,
+/// Example: `language("core.cljc")` is `Some("clojure")`; `language("a.md")` is `None`.
+pub fn language(name: &str) -> Option<&'static str> {
+    Some(match name.rsplit_once('.')?.1 {
+        "clj" | "cljs" | "cljc" => "clojure",
+        "sh" | "bash" => "bash",
+        "go" => "go",
+        "java" => "java",
+        "js" | "jsx" => "javascript",
+        "php" => "php",
+        "py" => "python",
+        "rb" => "ruby",
+        "rs" => "rust",
+        "ts" | "tsx" => "typescript",
         _ => return None,
-    };
-    Some(FileKind::Source(ext))
+    })
+}
+
+/// Whether a file changes what `lena index` finds: source, and `Cargo.toml`,
+/// which names a Rust crate's modules. Other files are not read at all.
+fn wanted(name: &str) -> bool {
+    language(name).is_some() || name == "Cargo.toml"
 }
 
 /// A kept file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WalkedFile {
     pub path: RepoPath,
-    pub kind: FileKind,
     /// blake3 of the bytes as stored, lowercase hex.
     pub hash: String,
     pub bytes: u64,
@@ -192,8 +98,7 @@ const SNIFF_BYTES: usize = 8000;
 /// deny-listed directories skipped, oversized and binary source files
 /// skipped, every skip recorded as a diagnostic.
 ///
-/// Example: on `fixtures/clj-mini` gives 14 files (`deps.edn` and 13 sources)
-/// and no diagnostics.
+/// Example: on `fixtures/poly-mini` gives its source files and no diagnostics.
 pub fn walk(root: &Path, limits: &Limits) -> Walk {
     let root = match root.canonicalize() {
         Ok(root) => root,
@@ -326,7 +231,9 @@ fn visit(
     if !entry.file_type().is_some_and(|t| t.is_file()) {
         return None;
     }
-    let kind = classify(&entry.file_name().to_string_lossy())?;
+    if !wanted(&entry.file_name().to_string_lossy()) {
+        return None;
+    }
     let mut skip = |code, message: String| {
         diagnostics.push(Diagnostic::new(Some(path.clone()), code, message));
         None
@@ -364,7 +271,6 @@ fn visit(
     }
     Some(WalkedFile {
         path,
-        kind,
         hash: blake3::hash(&bytes).to_hex().to_string(),
         bytes: bytes.len() as u64,
     })
@@ -425,7 +331,7 @@ pub enum ReadError {
 /// Reads `root/path` after canonicalizing it and checking it is still inside
 /// `root` (which must itself be canonical), reading at most `max_bytes`.
 ///
-/// Example: `read_inside(root, "deps.edn", 2_097_152)` gives its bytes; a path
+/// Example: `read_inside(root, "src/a.clj", 2_097_152)` gives its bytes; a path
 /// that resolves through a symlink to `/etc/passwd` gives `Err(Outside)`.
 pub fn read_inside(root: &Path, path: &RepoPath, max_bytes: u64) -> Result<Vec<u8>, ReadError> {
     let real = inside_path(root, path)?;
@@ -470,29 +376,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn classifies_by_name() {
-        assert_eq!(
-            classify("deps.edn"),
-            Some(FileKind::Manifest(Manifest::DepsEdn))
-        );
-        assert_eq!(
-            classify("project.clj"),
-            Some(FileKind::Manifest(Manifest::ProjectClj))
-        );
-        assert_eq!(classify("a.cljc"), Some(FileKind::Source(SourceExt::Cljc)));
-        assert_eq!(classify("build.bb"), Some(FileKind::Source(SourceExt::Bb)));
-        assert_eq!(classify("Dockerfile"), Some(FileKind::Dockerfile));
-        assert_eq!(classify("config.edn"), None);
-        assert_eq!(classify("clj"), None);
-        assert_eq!(classify("README.md"), None);
-    }
-
-    #[test]
-    fn manifests_are_sorted_by_file_name() {
-        let names: Vec<_> = Manifest::ALL.iter().map(|m| m.file_name()).collect();
-        let mut sorted = names.clone();
-        sorted.sort_unstable();
-        assert_eq!(names, sorted);
+    fn files_are_wanted_by_name() {
+        assert_eq!(language("a.cljc"), Some("clojure"));
+        assert_eq!(language("a.b.tsx"), Some("typescript"));
+        assert_eq!((language("clj"), language("README.md")), (None, None));
+        assert!(wanted("main.go") && wanted("Cargo.toml"));
+        assert!(!wanted("Cargo.lock"));
     }
 
     #[test]

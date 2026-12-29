@@ -1,5 +1,7 @@
 # Al Dente implementation package
 
+**Since D18 (2026-12-29) Al Dente is only a UI over Leña's graph.** The documents here that describe an analyzer are a record of what was built and planned before; `decisions.md` D17 and D18 say what holds now.
+
 This folder is the full plan for Al Dente, written for an Opus-class model working in Claude Code. It now lives in the Al Dente repository; the root `README.md` describes the project itself.
 
 ## What is in here
