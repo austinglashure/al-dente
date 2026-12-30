@@ -215,11 +215,11 @@ export function App() {
           <span className="steps">
             <button type="button" className="button" disabled={!canUndo} title="Undo (Ctrl+Z, or the browser's back)" onClick={undo}>
               {moved?.by === -1 && <span key={moved.n} className="flash" />}
-              <span aria-hidden="true">←</span> Undo
+              Undo
             </button>
             <button type="button" className="button" disabled={!canRedo} title="Redo (Ctrl+Shift+Z, or the browser's forward)" onClick={redo}>
               {moved?.by === 1 && <span key={moved.n} className="flash" />}
-              Redo <span aria-hidden="true">→</span>
+              Redo
             </button>
           </span>
           <button type="button" className="button" onClick={() => open(null)}>
