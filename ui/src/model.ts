@@ -2,6 +2,7 @@
 // tested without a browser.
 
 import Graph from 'graphology';
+import { LINE } from './look';
 import type { GNode, Payload } from './types';
 
 export interface NodeAttrs {
@@ -17,6 +18,13 @@ export interface EdgeAttrs {
   color: string;
 }
 
+/** A call that a module makes outside any function. */
+export interface RingCall {
+  to: string;
+  /** Between modules: how many functions it calls there. */
+  count: number;
+}
+
 /** The circle around a module that is opened in place. */
 export interface Ring {
   id: string;
@@ -24,6 +32,7 @@ export interface Ring {
   x: number;
   y: number;
   r: number;
+  calls?: RingCall[];
 }
 
 export interface GraphAttrs {
@@ -55,17 +64,11 @@ export function moduleOf(id: string): string {
   return slash < 0 ? id : id.slice(0, slash);
 }
 
-/** The canvas ID of a module's top-level code: like a function's, without a
- *  name, which no function's is.
- *  Example: `topLevelOf('go:main')` is `'go:main/'`. */
-export const topLevelOf = (module: string): string => `${module}/`;
-
-/** What to mark for what is selected: itself, or else its module (a node, the ring around it, or its top-level code), or null if none is there.
+/** What to mark for what is selected: itself, or else its module (a node, or the ring around it), or null if neither is there.
  *  Example: on the map of all modules, `markFor(g, 'go:main/run')` is `'go:main'`. */
 export function markFor(g: CanvasGraph, selected: string | null): string | null {
   if (selected === null) return null;
-  // For a function that is not shown, its module's top-level code is no stand-in.
-  return [selected, moduleOf(selected), topLevelOf(selected)].find((id) => g.hasNode(id) || g.getAttribute('rings').some((r) => r.id === id)) ?? null;
+  return [selected, moduleOf(selected)].find((id) => g.hasNode(id) || g.getAttribute('rings').some((r) => r.id === id)) ?? null;
 }
 
 /** Where nodes are on the canvas, by ID. */
@@ -76,6 +79,10 @@ export type Positions = Map<string, { x: number; y: number }>;
 export function positions(g: CanvasGraph): Positions {
   return new Map(g.mapNodes((id, { x, y }) => [id, { x, y }]));
 }
+
+/** How thick a line for `count` calls is.
+ *  Example: `lineSize(1)` is 1. */
+export const lineSize = (count: number): number => Math.min(1 + Math.log2(count) / 2, 4);
 
 /** Replaces what is on the canvas: modules or functions with the calls
  *  between them. Nodes missing from `at` get a random position.
@@ -94,6 +101,6 @@ export function fill(g: CanvasGraph, p: Payload, at: Positions = new Map()): voi
     });
   }
   for (const e of p.edges) {
-    g.mergeDirectedEdge(e.from, e.to, { size: Math.min(1 + Math.log2(e.count) / 2, 4), color: '#bdbdbd' });
+    g.mergeDirectedEdge(e.from, e.to, { size: lineSize(e.count), color: LINE });
   }
 }

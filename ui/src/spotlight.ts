@@ -1,16 +1,17 @@
 // What stays bright on the canvas while the rest fades: what focus or impact
 // is about, in the colours that say how.
 
-import { moduleOf, type CanvasGraph, topLevelOf } from './model';
+import { moduleOf, type CanvasGraph } from './model';
 import { reach } from './reach';
+import { lineBetween } from './ringCalls';
 import type { Impact, ShowResult } from './types';
 
 export interface Spotlight {
   /** Nodes and rings that do not fade. */
   lit: ReadonlySet<string>;
-  /** Nodes in another colour than their own. */
+  /** Nodes, and borders of rings, in another colour than their own. */
   fills: ReadonlyMap<string, string>;
-  /** Circles around nodes, from the inside out. */
+  /** Circles around nodes, from the inside out; a ring's border has the first colour. */
   halos: ReadonlyMap<string, string[]>;
   /** Edges that do not fade. */
   lines: ReadonlyMap<string, string>;
@@ -43,8 +44,9 @@ export function onReach(g: CanvasGraph, d: ShowResult | null): Spotlight | null 
 export function onImpact(g: CanvasGraph, impact: Impact | null): Spotlight | null {
   if (!impact) return null;
   const [lit, fills, lines] = [new Set<string>(), new Map<string, string>(), new Map<string, string>()];
-  /** What stands for a function, or a module's top-level code, on the canvas. */
-  const shown = (id: string) => [id, topLevelOf(id), moduleOf(id)].find((i) => g.hasNode(i));
+  const rings = new Set(g.getAttribute('rings').map((r) => r.id));
+  /** What stands for a function, or a module itself, on the canvas. */
+  const shown = (id: string) => (rings.has(id) ? id : [id, moduleOf(id)].find((i) => g.hasNode(i)));
 
   const { id } = impact.node;
   const own = g.filterNodes((n) => n !== id && moduleOf(n) === id);
@@ -61,7 +63,7 @@ export function onImpact(g: CanvasGraph, impact: Impact | null): Spotlight | nul
     const shade = STEPS[Math.min(steps, STEPS.length) - 1] ?? STEPS[0];
     lit.add(from);
     if (!fills.has(from)) fills.set(from, shade);
-    const line = to === undefined || to === from ? undefined : g.edge(from, to);
+    const line = to === undefined || to === from ? undefined : lineBetween(g, from, to);
     if (line !== undefined && !lines.has(line)) lines.set(line, shade);
   }
   return lit.size > 0 ? { lit, fills, halos: new Map(), lines } : null;

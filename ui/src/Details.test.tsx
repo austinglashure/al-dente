@@ -23,9 +23,9 @@ test("a file that calls a function when it loads says so", () => {
   const f = { id: 'go:api/f', kind: 'definition' as const, name: 'f', lang: 'go', module: 'api' };
   const callers = [{ id: 'go:api', name: 'api' }, { id: 'go:api/g', name: 'g' }, { id: 'go:main', name: 'main' }];
   expect(show(f, callers)).toEqual([
-    ['api', 'top-level code'],
+    ['api', 'outside any function'],
     ['g', undefined],
-    ['main', 'top-level code'],
+    ['main', 'outside any function'],
   ]);
 });
 

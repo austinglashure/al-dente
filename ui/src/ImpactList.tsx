@@ -25,7 +25,7 @@ export function chainTo(impact: Impact, id: string): Neighbor[] {
 const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
 const away = (steps: number) => (steps === 1 ? 'Calls it directly' : `${steps} steps away`);
 
-/** Functions to go to, each with its module, and modules for their top-level code. */
+/** Functions to go to, each with its module, and modules for their code outside any. */
 function Rows({ of, onSelect }: { of: Neighbor[]; onSelect: (id: string) => void }) {
   return of.map((n) => (
     <li key={n.id}>
@@ -64,11 +64,11 @@ interface Props {
 /** How much is affected in all. */
 function total({ node, definitions, top_level, modules }: Impact): string {
   const functions = count(definitions, 'function');
-  const code = `top-level code of ${count(top_level, 'module')}`;
+  const code = `ode outside any function in ${count(top_level, 'module')}`;
   const change = `could be affected by a change to ${node.name}`;
   if (top_level === 0) return `${functions} in ${count(modules, 'module')} ${change}.`;
-  if (definitions === 0) return `The ${code} ${change}.`;
-  return `${functions} and the ${code} ${change}${modules > 1 ? `, across ${modules} modules` : ''}.`;
+  if (definitions === 0) return `C${code} ${change}.`;
+  return `${functions}, and c${code}, ${change}${modules > 1 ? `, across ${modules} modules` : ''}.`;
 }
 
 /** What a change could affect; or, for something else that is selected, how
@@ -97,7 +97,7 @@ export function ImpactList({ impact, selected, onSelect }: Props) {
         {self && (
           <>
             <p>
-              {isTopLevel(self) ? 'Its top-level code could' : 'Could'} be affected by a change to {node.name}, {self.steps === 1 ? 'which it calls' : `${self.steps} steps away`}:
+              {isTopLevel(self) ? 'Its code outside any function could' : 'Could'} be affected by a change to {node.name}, {self.steps === 1 ? 'which it calls' : `${self.steps} steps away`}:
             </p>
             <ul className="chain">
               <Rows of={chainTo(impact, selected)} onSelect={onSelect} />

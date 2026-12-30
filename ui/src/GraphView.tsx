@@ -6,16 +6,9 @@ import Sigma from 'sigma';
 import { drawLabelWithHalo } from './labelHalo';
 import { LabelRoom } from './labelRoom';
 import { moduleOf, type CanvasGraph, type EdgeAttrs, type NodeAttrs } from './model';
-import type { Spotlight } from './spotlight';
+import { FADED_LINE, lineColor, type Look } from './look';
 import { drawHalos, drawRings } from './under';
 import { zoomSizeRatio } from './zoomScale';
-
-interface Look {
-  /** The node or ring that stands out. */
-  marked: string | null;
-  /** What stays bright while the rest fades; null if nothing fades. */
-  light: Spotlight | null;
-}
 
 interface Props extends Look {
   graph: CanvasGraph;
@@ -27,8 +20,6 @@ interface Props extends Look {
 }
 
 const FADED_NODE = '#e4e4e4';
-const FADED_LINE = '#f2f2f2';
-const MARKED_LINE = '#08519c';
 
 /** Draws `graph`: click selects, double-click opens. The lines of what is
  *  marked are darker, and what is not in the light fades.
@@ -64,12 +55,8 @@ export function GraphView({ graph, version, marked, light, onSelect, onOpen }: P
         return { ...a, color: look.light?.fills.get(id) ?? a.color, highlighted: id === look.marked, forceLabel: inPlace || look.light !== null, zIndex: 1 };
       },
       edgeReducer: (key, a) => {
-        const { marked, light } = now.current;
-        if (light) {
-          const color = light.lines.get(key);
-          return color ? { ...a, color, zIndex: 1 } : { ...a, color: FADED_LINE, zIndex: 0 };
-        }
-        return marked !== null && graph.extremities(key).includes(marked) ? { ...a, color: MARKED_LINE, zIndex: 1 } : { ...a, zIndex: 0 };
+        const color = lineColor(now.current, key, graph.extremities(key));
+        return { ...a, color: color ?? a.color, zIndex: color === undefined || color === FADED_LINE ? 0 : 1 };
       },
     });
     const rings = s.createCanvas('rings', { beforeLayer: 'edges' });
@@ -77,7 +64,7 @@ export function GraphView({ graph, version, marked, light, onSelect, onOpen }: P
     s.on('beforeRender', () => {
       room.clear();
       const look = now.current;
-      drawRings(s, graph, rings, look.marked, (id) => isFaded(look, id));
+      drawRings(s, graph, rings, look, (id) => isFaded(look, id));
       drawHalos(s, graph, halos, look.light);
     });
     s.on('clickNode', ({ node }) => now.current.onSelect(node));
@@ -110,6 +97,7 @@ export function GraphView({ graph, version, marked, light, onSelect, onOpen }: P
       data-testid="canvas"
       data-nodes={graph.order}
       data-edges={graph.size}
+      data-ring-calls={graph.getAttribute('rings').reduce((sum, r) => sum + (r.calls?.length ?? 0), 0)}
       data-marked={marked ?? undefined}
       data-opened={list(graph.getAttribute('rings').map((r) => r.id))}
       data-lit={list(light?.lit ?? [])}

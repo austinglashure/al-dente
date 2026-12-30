@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { fill, newGraph, topLevelOf } from './model';
+import { fill, newGraph } from './model';
+import { lineBetween } from './ringCalls';
 import { reach } from './reach';
 import type { GNode, ShowResult } from './types';
 
@@ -48,13 +49,15 @@ test("a function in a closed module reaches only its own calls, not all of its m
   expect([...r.lines.keys()]).toEqual([g.edge('go:c', 'go:b')]);
 });
 
-test('top-level code of an opened module can be the caller', () => {
+test('an opened module that makes calls itself is a caller, and has callees', () => {
   const g = map();
-  const dot = topLevelOf('go:a');
-  g.addNode(dot, { label: '', x: 0, y: 0, size: 1, color: '' });
-  g.addDirectedEdge(dot, 'go:b', { size: 1, color: '' });
-  expect([...reach(g, shown('go:b/x', ['go:a'])).callers]).toEqual([dot]);
-  expect([...reach(g, shown('go:a')).self]).toContain(dot);
+  g.setAttribute('rings', [{ id: 'go:a', label: 'a', x: 0, y: 0, r: 1, calls: [{ to: 'go:b', count: 1 }, { to: 'go:a/f', count: 1 }] }]);
+  const line = lineBetween(g, 'go:a', 'go:b') ?? '';
+  expect([...reach(g, shown('go:b/x', ['go:a'])).callers]).toEqual(['go:a']);
+  expect(reach(g, shown('go:b')).lines.get(line)).toBe('in');
+  expect([...reach(g, shown('go:a/f')).callers]).toEqual(['go:a']);
+  const all = reach(g, shown('go:a'));
+  expect([all.lines.get(line), all.lines.get(lineBetween(g, 'go:a', 'go:a/f') ?? '')]).toEqual(['out', 'within']);
 });
 
 test('what is not on the map reaches nothing', () => {

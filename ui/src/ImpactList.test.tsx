@@ -51,13 +51,13 @@ const loading: Impact = { ...impact, affected: [{ id: 'go:main', name: 'main', s
 
 test('code outside functions is counted and named as what it is', () => {
   const list = show(loading, null);
-  expect(list.textContent).toContain('3 functions and the top-level code of 1 module could be affected by a change to request, across 2 modules.');
+  expect(list.textContent).toContain('3 functions, and code outside any function in 1 module, could be affected by a change to request, across 2 modules.');
   cleanup();
-  expect(show({ ...loading, modules: 1 }, null).textContent).toContain('1 module could be affected by a change to request.');
-  expect(list.querySelector('.step-1 li')?.textContent).toBe('maintop-level code');
+  expect(show({ ...loading, modules: 1 }, null).textContent).toContain('1 module, could be affected by a change to request.');
+  expect(list.querySelector('.step-1 li')?.textContent).toBe('mainoutside any function');
   cleanup();
   const only = show({ ...loading, affected: loading.affected.slice(0, 1), definitions: 0, modules: 1 }, null);
-  expect(only.textContent).toContain('The top-level code of 1 module could be affected by a change to request.');
+  expect(only.textContent).toContain('Code outside any function in 1 module could be affected by a change to request.');
 });
 
 test('a module whose own code is affected says why, and lists its functions too', () => {
