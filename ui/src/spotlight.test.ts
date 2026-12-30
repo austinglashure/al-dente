@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { fill, newGraph } from './model';
+import { fill, newGraph, topLevelOf } from './model';
 import { onImpact, onReach, STEPS } from './spotlight';
 import type { Affected, GNode, Impact } from './types';
 
@@ -33,8 +33,16 @@ test('impact is shaded by distance, a closed module by what is nearest in it', (
   expect([...(light?.lines.keys() ?? [])].sort()).toEqual([g.edge('go:a/g', 'go:b'), g.edge('go:a/f', 'go:a/g'), g.edge('go:c', 'go:a/f')].sort());
 });
 
-test('a module opened in place stays lit when its own code is affected', () => {
-  expect(onImpact(map(), impact('go:b/x', [row('go:a', 1, 'go:b/x')]))?.lit.has('go:a')).toBe(true);
+test('affected top-level code of an opened module is lit where it is shown', () => {
+  const g = map();
+  const dot = topLevelOf('go:a');
+  g.addNode(dot, { label: '', x: 0, y: 0, size: 1, color: '' });
+  const line = g.addDirectedEdge(dot, 'go:b', { size: 1, color: '' });
+  const light = onImpact(g, impact('go:b/x', [row('go:a', 1, 'go:b/x')]));
+  expect(light?.fills.get(dot)).toBe(STEPS[0]);
+  expect([...(light?.lines.keys() ?? [])]).toEqual([line]);
+  // A function that is not shown is not top-level code.
+  expect(onImpact(g, impact('go:b/x', [row('go:a/hidden', 1, 'go:b/x')]))?.lit.has(dot)).toBe(false);
 });
 
 test('far away is the last shade, however far', () => {

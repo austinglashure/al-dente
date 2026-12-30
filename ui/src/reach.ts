@@ -1,6 +1,6 @@
 // What on the canvas is linked to something: what focus keeps.
 
-import { moduleOf, type CanvasGraph } from './model';
+import { moduleOf, type CanvasGraph, topLevelOf } from './model';
 import type { ShowResult } from './types';
 
 export interface Reach {
@@ -28,7 +28,7 @@ export function reach(g: CanvasGraph, d: ShowResult | null): Reach {
     if (!g.hasNode(module)) return found;
     self.add(module);
     const link = (other: string, far: Set<string>, way: 'in' | 'out') => {
-      const end = g.hasNode(other) ? other : moduleOf(other);
+      const end = [other, topLevelOf(other)].find((i) => g.hasNode(i)) ?? moduleOf(other);
       const line = g.hasNode(end) ? (way === 'in' ? g.edge(end, module) : g.edge(module, end)) : undefined;
       if (end === module || line === undefined) return;
       far.add(end);

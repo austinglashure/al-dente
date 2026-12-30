@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { fill, newGraph } from './model';
+import { fill, newGraph, topLevelOf } from './model';
 import { reach } from './reach';
 import type { GNode, ShowResult } from './types';
 
@@ -46,6 +46,15 @@ test("a function in a closed module reaches only its own calls, not all of its m
   const r = reach(g, shown('go:b/x', ['go:c/y', 'go:b/z'], ['go:gone/w']));
   expect(seen(r)).toMatchObject({ self: ['go:b'], callers: ['go:c'], callees: [] });
   expect([...r.lines.keys()]).toEqual([g.edge('go:c', 'go:b')]);
+});
+
+test('top-level code of an opened module can be the caller', () => {
+  const g = map();
+  const dot = topLevelOf('go:a');
+  g.addNode(dot, { label: '', x: 0, y: 0, size: 1, color: '' });
+  g.addDirectedEdge(dot, 'go:b', { size: 1, color: '' });
+  expect([...reach(g, shown('go:b/x', ['go:a'])).callers]).toEqual([dot]);
+  expect([...reach(g, shown('go:a')).self]).toContain(dot);
 });
 
 test('what is not on the map reaches nothing', () => {

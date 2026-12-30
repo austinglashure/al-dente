@@ -1,7 +1,7 @@
 // What stays bright on the canvas while the rest fades: what focus or impact
 // is about, in the colours that say how.
 
-import { moduleOf, type CanvasGraph } from './model';
+import { moduleOf, type CanvasGraph, topLevelOf } from './model';
 import { reach } from './reach';
 import type { Impact, ShowResult } from './types';
 
@@ -43,8 +43,8 @@ export function onReach(g: CanvasGraph, d: ShowResult | null): Spotlight | null 
 export function onImpact(g: CanvasGraph, impact: Impact | null): Spotlight | null {
   if (!impact) return null;
   const [lit, fills, lines] = [new Set<string>(), new Map<string, string>(), new Map<string, string>()];
-  /** What stands for a function on the canvas. */
-  const shown = (id: string) => [id, moduleOf(id)].find((i) => g.hasNode(i));
+  /** What stands for a function, or a module's top-level code, on the canvas. */
+  const shown = (id: string) => [id, topLevelOf(id), moduleOf(id)].find((i) => g.hasNode(i));
 
   const { id } = impact.node;
   const own = g.filterNodes((n) => n !== id && moduleOf(n) === id);
@@ -56,8 +56,6 @@ export function onImpact(g: CanvasGraph, impact: Impact | null): Spotlight | nul
   }
   // The nearest come first, so the first shade is the one to keep.
   for (const { id, steps, via } of impact.affected) {
-    // The code of a module opened in place, outside its functions, is shown by its ring.
-    if (g.getAttribute('rings').some((r) => r.id === id)) lit.add(id);
     const [from, to] = [shown(id), shown(via)];
     if (from === undefined) continue;
     const shade = STEPS[Math.min(steps, STEPS.length) - 1] ?? STEPS[0];

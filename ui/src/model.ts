@@ -55,11 +55,17 @@ export function moduleOf(id: string): string {
   return slash < 0 ? id : id.slice(0, slash);
 }
 
-/** What to mark for what is selected: itself, or else its module (a node, or the ring around it), or null if neither is there.
+/** The canvas ID of a module's top-level code: like a function's, without a
+ *  name, which no function's is.
+ *  Example: `topLevelOf('go:main')` is `'go:main/'`. */
+export const topLevelOf = (module: string): string => `${module}/`;
+
+/** What to mark for what is selected: itself, or else its module (a node, the ring around it, or its top-level code), or null if none is there.
  *  Example: on the map of all modules, `markFor(g, 'go:main/run')` is `'go:main'`. */
 export function markFor(g: CanvasGraph, selected: string | null): string | null {
   if (selected === null) return null;
-  return [selected, moduleOf(selected)].find((id) => g.hasNode(id) || g.getAttribute('rings').some((r) => r.id === id)) ?? null;
+  // For a function that is not shown, its module's top-level code is no stand-in.
+  return [selected, moduleOf(selected), topLevelOf(selected)].find((id) => g.hasNode(id) || g.getAttribute('rings').some((r) => r.id === id)) ?? null;
 }
 
 /** Where nodes are on the canvas, by ID. */

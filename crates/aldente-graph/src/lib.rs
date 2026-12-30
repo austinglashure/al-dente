@@ -71,6 +71,16 @@ fn of(list: &[(usize, usize, u64)], i: usize) -> impl Iterator<Item = (usize, u6
         .map(|e| (e.1, e.2))
 }
 
+/// The `calls` between the nodes `shown`, which are sorted. Calls to itself
+/// are not drawn.
+fn between(shown: &[usize], calls: &Calls) -> Vec<(usize, usize, u64)> {
+    shown
+        .iter()
+        .flat_map(|&a| calls.from(a).map(move |(b, n)| (a, b, n)))
+        .filter(|(a, b, _)| a != b && shown.binary_search(b).is_ok())
+        .collect()
+}
+
 /// The `top` of `candidates` with the most `calls`, ties by position, sorted.
 fn top_by_calls(mut candidates: Vec<usize>, top: usize, calls: &Calls) -> Vec<usize> {
     candidates.sort_by_cached_key(|&i| (std::cmp::Reverse(calls.degree(i)), i));
@@ -155,20 +165,33 @@ impl Graph {
     /// 300 busiest, `truncated`.
     pub fn modules(&self, top: usize) -> GraphPayload {
         let all = (0..self.nodes.len()).filter(|&i| self.module[i] == i);
-        self.busiest(all.collect(), top, &self.module_calls)
+        let all: Vec<usize> = all.collect();
+        let total = all.len();
+        let shown = top_by_calls(all, top, &self.module_calls);
+        let edges = between(&shown, &self.module_calls);
+        self.payload(&shown, edges, shown.len() < total)
     }
 
     /// The `top` definitions of a module with the most calls in and out, and
-    /// the calls between them; `None` if there is no such module.
+    /// the calls between them; `None` if there is no such module. The module
+    /// itself is among them if its code outside any definition makes calls.
     ///
     /// Example: `definitions(&"go:main".parse()?, 200)`.
     pub fn definitions(&self, module: &NodeId, top: usize) -> Option<GraphPayload> {
         let m = self.position(module).filter(|&m| self.module[m] == m)?;
-        Some(self.busiest(self.members(m).collect(), top, &self.calls))
+        let all: Vec<usize> = self.members(m).collect();
+        let total = all.len();
+        let mut shown = top_by_calls(all, top, &self.calls);
+        let truncated = shown.len() < total;
+        if self.is_caller(m) {
+            // A module's position is before its definitions'.
+            shown.insert(0, m);
+        }
+        Some(self.payload(&shown, between(&shown, &self.calls), truncated))
     }
 
     /// The map of [`Graph::modules`] with some modules replaced by their `each`
-    /// busiest definitions. A call ends at a definition where there is one,
+    /// busiest definitions, as [`Graph::definitions`] shows them. A call ends at a definition where there is one,
     /// and at its module elsewhere; `truncated` is about modules and calls.
     ///
     /// Example: with `go:a` opened, `go:a/f → go:b` is a line of the map.
@@ -194,6 +217,9 @@ impl Graph {
             }
         }
         for &m in &opened {
+            if self.is_caller(m) {
+                shown[m] = Some(m);
+            }
             for i in top_by_calls(self.members(m).collect(), each, &self.calls) {
                 shown[i] = Some(i);
             }
@@ -217,17 +243,9 @@ impl Graph {
         (m + 1..self.nodes.len()).take_while(move |&i| self.module[i] == m)
     }
 
-    /// The `top` of `candidates` with the most `calls`, and the calls between
-    /// them. Calls to itself are not drawn.
-    fn busiest(&self, candidates: Vec<usize>, top: usize, calls: &Calls) -> GraphPayload {
-        let total = candidates.len();
-        let candidates = top_by_calls(candidates, top, calls);
-        let edges: Vec<(usize, usize, u64)> = candidates
-            .iter()
-            .flat_map(|&a| calls.from(a).map(move |(b, n)| (a, b, n)))
-            .filter(|(a, b, _)| a != b && candidates.binary_search(b).is_ok())
-            .collect();
-        self.payload(&candidates, edges, candidates.len() < total)
+    /// Whether the module at `m` makes calls outside any definition.
+    fn is_caller(&self, m: usize) -> bool {
+        self.calls.from(m).next().is_some()
     }
 
     /// Nodes and the heaviest [`MAX_EDGES`] of the calls between them.
@@ -543,6 +561,27 @@ mod tests {
         let a = g.impact(&id("ts:a"), 10).unwrap();
         assert_eq!(names_of(&a), ["b"]);
         assert_eq!((a.definitions, a.top_level, a.modules), (0, 1, 1));
+    }
+
+    #[test]
+    fn an_opened_module_that_makes_calls_is_shown_among_its_definitions() {
+        let g = graph(
+            &["ts:a/f", "ts:a/g", "ts:b/h"],
+            &[("ts:a", "ts:a/f"), ("ts:a", "ts:b/h"), ("ts:a/f", "ts:a/g")],
+        );
+        let edge = |a: &str, b: &str| (a.to_owned(), b.to_owned(), 1);
+        let (nodes, edges) = shape(&g.definitions(&id("ts:a"), 200).unwrap());
+        assert_eq!(nodes, ["ts:a", "ts:a/f", "ts:a/g"]);
+        assert_eq!(edges, [edge("ts:a", "ts:a/f"), edge("ts:a/f", "ts:a/g")]);
+        let (nodes, edges) = shape(&g.unpacked(300, &[id("ts:a")], 50));
+        assert_eq!(nodes, ["ts:a", "ts:a/f", "ts:a/g", "ts:b"]);
+        assert!(edges.contains(&edge("ts:a", "ts:b")), "{edges:?}");
+        // It is not one of the definitions there is a limit on.
+        let p = g.definitions(&id("ts:a"), 2).unwrap();
+        assert_eq!((p.nodes.len(), p.truncated), (3, false));
+        // Without calls of its own it would say nothing.
+        let (nodes, _) = shape(&g.definitions(&id("ts:b"), 200).unwrap());
+        assert_eq!(nodes, ["ts:b/h"]);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 // What is on the canvas for a view: the nodes, where they go, and the rings.
 
-import { isModule, moduleOf, type CanvasGraph, type GraphAttrs, type Positions, type Ring } from './model';
+import { moduleOf, type CanvasGraph, type GraphAttrs, type Positions, type Ring, topLevelOf } from './model';
 import type { GNode, Payload } from './types';
 import { unpack } from './unpack';
 
@@ -14,7 +14,7 @@ export interface Scene extends GraphAttrs {
  *  Example: 50 of the 120 functions of `till` are in a ring labelled `till (50 of 120)`. */
 export function withRings(base: Positions, payload: Payload, opened: GNode[]): { at: Positions; rings: Ring[] } {
   const members = new Map<string, string[]>(opened.map((o) => [o.id, []]));
-  for (const n of payload.nodes) if (!isModule(n)) members.get(moduleOf(n.id))?.push(n.id);
+  for (const n of payload.nodes) if (moduleOf(n.id) !== n.id) members.get(moduleOf(n.id))?.push(n.id);
   const { at, rings } = unpack(
     base,
     [...members].map(([id, ids]) => ({ id, members: ids })),
@@ -22,7 +22,7 @@ export function withRings(base: Positions, payload: Payload, opened: GNode[]): {
   );
   const label = (id: string) => {
     const name = id.slice(id.indexOf(':') + 1);
-    const [shown, all] = [members.get(id)?.length ?? 0, opened.find((o) => o.id === id)?.members ?? 0];
+    const [shown, all] = [members.get(id)?.filter((m) => m !== topLevelOf(id)).length ?? 0, opened.find((o) => o.id === id)?.members ?? 0];
     return shown < all ? `${name} (${shown} of ${all})` : name;
   };
   return { at, rings: rings.map((r) => ({ ...r, label: label(r.id) })) };

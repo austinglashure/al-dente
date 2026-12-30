@@ -97,7 +97,8 @@ pub async fn graph(State(s): St, RawQuery(q): RawQuery) -> Response {
     ok(&s, "graph", s.repository.graph.unpacked(top, &open, EACH))
 }
 
-/// `GET /expand?id=`: a module's busiest definitions and the calls between them.
+/// `GET /expand?id=`: a module's busiest definitions and the calls between them,
+/// with the module itself if its code outside any definition makes calls.
 ///
 /// Example: `?id=python:shop.cart`.
 pub async fn expand(State(s): St, RawQuery(q): RawQuery) -> Response {

@@ -13,6 +13,7 @@ import { FolderRows, NodeRow, type Outline } from './NodeList';
 import { Border, usePanels } from './panels';
 import { startingAt, withRings, type Scene } from './scene';
 import { onImpact, onReach } from './spotlight';
+import { functionsIn, nodeFor, withTopLevel } from './topLevel';
 import { foldersOf, tree } from './tree';
 import type { GNode, Impact, Payload, ShowResult } from './types';
 import { boxOf } from './unpack';
@@ -64,13 +65,14 @@ export function App() {
   const arrange = useCallback(
     async ({ module, unpacked }: View): Promise<Scene> => {
       if (module !== null) {
-        const payload = await api.functions(module);
+        const payload = withTopLevel(await api.functions(module), [module]);
         return { payload, at: await laidOut(module, payload), rings: [], frame: null };
       }
       const all = await api.modules();
       const base = await laidOut(null, all);
       if (unpacked.length === 0) return { payload: all, at: base, rings: [], frame: boxOf(base) };
-      const [payload, opened] = await Promise.all([api.unpacked(unpacked), Promise.all(unpacked.map((id) => api.node(id)))]);
+      const [map, opened] = await Promise.all([api.unpacked(unpacked), Promise.all(unpacked.map((id) => api.node(id)))]);
+      const payload = withTopLevel(map, unpacked);
       return { payload, ...withRings(base, payload, opened.map((o) => o.node)), frame: boxOf(base) };
     },
     [api, laidOut],
@@ -150,7 +152,7 @@ export function App() {
     async (id: string) => {
       try {
         const outline = await api.functions(id);
-        setOutlines((all) => new Map(all).set(id, outline));
+        setOutlines((all) => new Map(all).set(id, { ...outline, nodes: functionsIn(outline) }));
         setOpened((open) => new Set(open).add(id));
       } catch (e) {
         fail(e);
@@ -261,7 +263,7 @@ export function App() {
               Stop showing the impact of {impact.node.name}
             </button>
           )}
-          {shown.truncated && <span className="muted"> Showing the {module === null ? modules.nodes.length : graph.order} busiest {what}; search finds the rest.</span>}
+          {shown.truncated && <span className="muted"> Showing the {module === null ? modules.nodes.length : functionsIn(shown).length} busiest {what}; search finds the rest.</span>}
           {error && (
             <span className="error" role="alert">
               {error}
@@ -270,7 +272,7 @@ export function App() {
         </nav>
         <GraphView graph={graph} version={version} marked={markFor(graph, selected?.node.id ?? null)}
           light={light}
-          onSelect={select} onOpen={(id) => open(moduleOf(id))} />
+          onSelect={(id) => select(id === null ? null : nodeFor(id))} onOpen={(id) => open(moduleOf(id))} />
       </main>
       <aside className="right">
         {selected ? (
