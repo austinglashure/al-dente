@@ -2,7 +2,7 @@
 //! `examples/fake_lena.rs`, or a shell script where that is enough.
 
 // Helpers outside #[test] fns are not covered by clippy.toml's test allowance.
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::path::{Path, PathBuf};
 
@@ -15,13 +15,16 @@ fn scratch(name: &str) -> PathBuf {
     dir.canonicalize().unwrap()
 }
 
-/// `cargo test` builds the examples next to this test's own directory.
+/// `cargo test` builds the examples in `target/debug/examples`. How deep below
+/// `target/debug` this test's own program is depends on the version of Cargo.
 fn fake_lena() -> PathBuf {
-    let exe = std::env::current_exe().unwrap();
-    let target = exe.parent().unwrap().parent().unwrap();
-    target
-        .join("examples")
-        .join(format!("fake_lena{}", std::env::consts::EXE_SUFFIX))
+    let name = format!("fake_lena{}", std::env::consts::EXE_SUFFIX);
+    std::env::current_exe()
+        .unwrap()
+        .ancestors()
+        .map(|dir| dir.join("examples").join(&name))
+        .find(|p| p.is_file())
+        .expect("cargo build -p aldente-lena --example fake_lena")
 }
 
 fn poly() -> PathBuf {
