@@ -10,10 +10,8 @@ Update at the end of every session: tick finished work packages, add a dated not
 Austin okayed these from screenshots while away. Remove each one once they have tried it.
 Start with `cargo run --release -- ~/claude-projects/geospatial-dashboard`.
 
-- [ ] **Border functions** (e4e20d9, okayed 2026-12-29): click `src/main.ts`, then "Open in place". Functions with outside calls are on the circle's border, the others inside. What a screenshot cannot show: the movement when opening and closing, and that zooming in reveals the hidden names.
-- [ ] **Leña follows imports** (okayed 2026-12-29; the Leña branch `feat/treesitter-top-level-calls`, which is checked out, has this, the `.tsx` fix and top-level calls): rebuild the adapter with `cd ~/lena && cargo build --release -j4 -p lena-adapter-treesitter && cp target/release/lena-adapter-treesitter ~/.lena/bin/`, then restart Al Dente. The impact of `getPlace` in `src/api.ts` is 5 functions, starting with `openPlace`, and code outside any function in 1 module; of `run` in `src/panel.ts`, 7 functions in 2 modules (it was 42 in 19).
-- [ ] **Calls outside any function** (needs the rebuilt adapter above; not okayed yet): click `src/main.ts`, then "Open in place". Lines start at the circle's border, where it is closest to what the file calls. Click `refresh`, then "Impact" and "Focus": the circle takes the colour of a direct caller.
-- [ ] **Called outside any function** (needs the rebuilt adapter above; not okayed yet): click `src/main.ts` and scroll the right panel to the end. The list has 16 functions, its own first (`refresh` among them), the others with their file.
+Nothing at the moment.
+
 
 ## Phase 0. Foundations
 - [x] WP0.1 Workspace, license, CI
