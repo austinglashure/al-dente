@@ -4,6 +4,14 @@ Update at the end of every session: tick finished work packages, add a dated not
 
 **Current:** Al Dente is only a UI over Leña's graph (D17, D18). The analyzer and its commands are removed. Phases 0 to 4 and 6 to 11 below describe the analyzer; what of them to keep, move to Leña or drop is a question for Austin. CI is green on Linux and macOS as of the last push; Windows is paused and non-blocking (see the 2026-11-20 notes).
 
+
+## To check at the machine
+
+Austin okayed these from screenshots while away. Remove each one once they have tried it.
+Start with `cargo run --release -- ~/claude-projects/geospatial-dashboard`.
+
+- [ ] **Border functions** (e0f1100, okayed 2026-12-29): click `src/main.ts`, then "Open in place". Functions with outside calls are on the circle's border, the others inside. What a screenshot cannot show: the movement when opening and closing, and that zooming in reveals the hidden names.
+
 ## Phase 0. Foundations
 - [x] WP0.1 Workspace, license, CI
 - [x] WP0.2 Model crate
