@@ -33,9 +33,47 @@ function Links({ title, of, module, onSelect }: { title: string; of: Neighbor[];
   );
 }
 
+interface Props {
+  d: Selected;
+  /** The module on the map, or null for all of them. */
+  openModule: string | null;
+  /** Whether the module this is, or is in, is opened in place on the map. */
+  inPlace: boolean;
+  /** Whether this is on the map itself, not only its module. */
+  onMap: boolean;
+  onSelect: (id: string) => void;
+  onOpen: (module: string) => void;
+  onPlace: (module: string, open: boolean) => void;
+}
+
+/** What can be done with a module or function on the map. */
+function Actions({ d, openModule, inPlace, onMap, onOpen, onPlace }: Props) {
+  const { node } = d;
+  const module = moduleOf(node.id);
+  if (isModule(node) && !node.members) return null;
+  const canOpen = openModule !== module && (isModule(node) || !onMap);
+  const canPlace = isModule(node) || inPlace;
+  if (!canOpen && !canPlace) return null;
+  return (
+    <div className="actions">
+      {canOpen && (
+        <button type="button" className="button" onClick={() => onOpen(module)}>
+          {isModule(node) ? 'Open' : 'Show on the map'}
+        </button>
+      )}
+      {canPlace && (
+        <button type="button" className="button" onClick={() => onPlace(module, !inPlace)}>
+          {inPlace ? 'Close in place' : 'Open in place'}
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** The right panel.
- *  Example: `<Details d={selected} openModule={null} onSelect={select} onOpen={open} />`. */
-export function Details({ d, openModule, onSelect, onOpen }: { d: Selected; /** The module on the map, or null for all of them. */ openModule: string | null; onSelect: (id: string) => void; onOpen: (id: string) => void }) {
+ *  Example: `<Details d={selected} openModule={null} inPlace={false} onMap onSelect={select} onOpen={open} onPlace={place} />`. */
+export function Details(props: Props) {
+  const { d, onSelect } = props;
   const { node, source } = d;
   const file = node.loc?.file;
   // The path says a module's name and language too, unless it is a Go package of many files.
@@ -49,11 +87,7 @@ export function Details({ d, openModule, onSelect, onOpen }: { d: Selected; /** 
           {!isModule(node) && `:${node.loc?.line}`}
         </p>
       )}
-      {openModule !== moduleOf(node.id) && (
-        <button type="button" className="button" onClick={() => onOpen(moduleOf(node.id))}>
-          {isModule(node) ? 'Show its functions' : 'Show on the map'}
-        </button>
-      )}
+      <Actions {...props} />
       {node.signature && <pre>{node.signature}</pre>}
       {node.doc && <p className="doc">{node.doc}</p>}
       {source && <Source key={node.id} text={source.text} first={source.first} lang={node.lang} />}

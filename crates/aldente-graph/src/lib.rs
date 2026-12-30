@@ -1,7 +1,7 @@
 //! A repository's modules, definitions and calls in memory, and the
 //! questions the GUI asks about them.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use aldente_model::{Edge, FindResult, GraphPayload, Neighbor, Node, NodeId, ShowResult};
 
@@ -66,6 +66,14 @@ fn of(list: &[(usize, usize, u64)], i: usize) -> impl Iterator<Item = (usize, u6
         .iter()
         .take_while(move |e| e.0 == i)
         .map(|e| (e.1, e.2))
+}
+
+/// The `top` of `candidates` with the most `calls`, ties by position, sorted.
+fn top_by_calls(mut candidates: Vec<usize>, top: usize, calls: &Calls) -> Vec<usize> {
+    candidates.sort_by_cached_key(|&i| (std::cmp::Reverse(calls.degree(i)), i));
+    candidates.truncate(top.min(MAX_NODES));
+    candidates.sort_unstable();
+    candidates
 }
 
 impl Graph {
@@ -153,30 +161,87 @@ impl Graph {
     /// Example: `definitions(&"go:main".parse()?, 200)`.
     pub fn definitions(&self, module: &NodeId, top: usize) -> Option<GraphPayload> {
         let m = self.position(module).filter(|&m| self.module[m] == m)?;
-        let members = (m + 1..self.nodes.len()).take_while(|&i| self.module[i] == m);
-        Some(self.busiest(members.collect(), top, &self.calls))
+        Some(self.busiest(self.members(m).collect(), top, &self.calls))
     }
 
-    /// The `top` of `candidates` with the most `calls`, ties by ID, and the
-    /// heaviest [`MAX_EDGES`] calls between them. Calls to itself are not drawn.
-    fn busiest(&self, mut candidates: Vec<usize>, top: usize, calls: &Calls) -> GraphPayload {
+    /// The map of [`Graph::modules`] with some modules replaced by their `each`
+    /// busiest definitions. A call ends at a definition where there is one,
+    /// and at its module elsewhere; `truncated` is about modules and calls.
+    ///
+    /// Example: with `go:a` opened, `go:a/f → go:b` is a line of the map.
+    pub fn unpacked(&self, top: usize, opened: &[NodeId], each: usize) -> GraphPayload {
+        let opened: BTreeSet<usize> = opened
+            .iter()
+            .filter_map(|id| self.position(id))
+            .filter(|&i| self.module[i] == i)
+            .collect();
+        let all: Vec<usize> = (0..self.nodes.len())
+            .filter(|&i| self.module[i] == i)
+            .collect();
+        let total = all.len();
+        let kept = top_by_calls(all, top, &self.module_calls);
+        let truncated = kept.len() < total;
+
+        // What stands for each node on the map, if anything does.
+        let mut shown: Vec<Option<usize>> = vec![None; self.nodes.len()];
+        for m in kept.into_iter().filter(|m| !opened.contains(m)) {
+            shown[m] = Some(m);
+            for i in self.members(m) {
+                shown[i] = Some(m);
+            }
+        }
+        for &m in &opened {
+            for i in top_by_calls(self.members(m).collect(), each, &self.calls) {
+                shown[i] = Some(i);
+            }
+        }
+        let mut lines: HashMap<(usize, usize), u64> = HashMap::new();
+        for &(a, b, n) in &self.calls.by_caller {
+            if let (Some(a), Some(b)) = (shown[a], shown[b])
+                && a != b
+            {
+                *lines.entry((a, b)).or_default() += n;
+            }
+        }
+        let mut edges: Vec<_> = lines.into_iter().map(|((a, b), n)| (a, b, n)).collect();
+        edges.sort_unstable();
+        let nodes: Vec<usize> = (0..shown.len()).filter(|&i| shown[i] == Some(i)).collect();
+        self.payload(&nodes, edges, truncated)
+    }
+
+    /// The definitions of the module at `m`.
+    fn members(&self, m: usize) -> impl Iterator<Item = usize> {
+        (m + 1..self.nodes.len()).take_while(move |&i| self.module[i] == m)
+    }
+
+    /// The `top` of `candidates` with the most `calls`, and the calls between
+    /// them. Calls to itself are not drawn.
+    fn busiest(&self, candidates: Vec<usize>, top: usize, calls: &Calls) -> GraphPayload {
         let total = candidates.len();
-        candidates.sort_by_cached_key(|&i| (std::cmp::Reverse(calls.degree(i)), i));
-        candidates.truncate(top.min(MAX_NODES));
-        candidates.sort_unstable();
-        let mut edges: Vec<(usize, usize, u64)> = candidates
+        let candidates = top_by_calls(candidates, top, calls);
+        let edges: Vec<(usize, usize, u64)> = candidates
             .iter()
             .flat_map(|&a| calls.from(a).map(move |(b, n)| (a, b, n)))
             .filter(|(a, b, _)| a != b && candidates.binary_search(b).is_ok())
             .collect();
-        let truncated = candidates.len() < total || edges.len() > MAX_EDGES;
+        self.payload(&candidates, edges, candidates.len() < total)
+    }
+
+    /// Nodes and the heaviest [`MAX_EDGES`] of the calls between them.
+    fn payload(
+        &self,
+        nodes: &[usize],
+        mut edges: Vec<(usize, usize, u64)>,
+        truncated: bool,
+    ) -> GraphPayload {
+        let truncated = truncated || edges.len() > MAX_EDGES;
         if edges.len() > MAX_EDGES {
             edges.sort_by_key(|&(a, b, n)| (std::cmp::Reverse(n), a, b));
             edges.truncate(MAX_EDGES);
             edges.sort_unstable();
         }
         GraphPayload {
-            nodes: candidates.iter().map(|&i| self.nodes[i].clone()).collect(),
+            nodes: nodes.iter().map(|&i| self.nodes[i].clone()).collect(),
             edges: edges
                 .into_iter()
                 .map(|(a, b, count)| Edge {
@@ -317,6 +382,32 @@ mod tests {
         assert!(g.definitions(&id("go:a"), 1).unwrap().truncated);
         assert_eq!(g.definitions(&id("go:a/f"), 200), None);
         assert_eq!(g.definitions(&id("go:z"), 200), None);
+    }
+
+    #[test]
+    fn an_opened_module_is_replaced_by_its_definitions() {
+        let g = sample();
+        let edge = |a: &str, b: &str, n| (a.to_owned(), b.to_owned(), n);
+        let (nodes, edges) = shape(&g.unpacked(300, &[id("go:a")], 50));
+        assert_eq!(nodes, ["go:a/f", "go:a/g", "go:b", "go:c"]);
+        assert_eq!(
+            edges,
+            [
+                edge("go:a/f", "go:a/g", 1),
+                edge("go:a/f", "go:b", 1),
+                edge("go:a/g", "go:b", 1),
+                edge("go:b", "go:c", 1),
+            ]
+        );
+        // Between two opened modules, a line goes from definition to definition.
+        let (_, edges) = shape(&g.unpacked(300, &[id("go:a"), id("go:b")], 50));
+        assert!(edges.contains(&edge("go:a/f", "go:b/h", 1)));
+        assert!(edges.contains(&edge("go:b/h", "go:c", 1)));
+        // Only the busiest definitions; unknown modules and definitions are ignored.
+        let (nodes, _) = shape(&g.unpacked(300, &[id("go:a"), id("go:z"), id("go:b/h")], 1));
+        assert_eq!(nodes, ["go:a/f", "go:b", "go:c"]);
+        assert_eq!(g.unpacked(300, &[], 50), g.modules(300));
+        assert_eq!(g.unpacked(2, &[], 50), g.modules(2));
     }
 
     #[test]

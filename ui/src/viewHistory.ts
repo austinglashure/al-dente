@@ -8,6 +8,8 @@ export interface View {
   /** The open module, or null on the map of all modules. */
   module: string | null;
   selected: string | null;
+  /** The modules opened in place on the map, the first opened first. */
+  unpacked: string[];
 }
 
 /** A view and its position in the browser's history. */
@@ -16,7 +18,7 @@ export interface Step {
   at: number;
 }
 
-const START: Step = { view: { module: null, selected: null }, at: 0 };
+const START: Step = { view: { module: null, selected: null, unpacked: [] }, at: 0 };
 /** Where the newest step's position is kept: the browser does not tell. */
 const LAST_KEY = 'aldente-last-step';
 /** How long to ignore undo while the browser is still doing the previous one,
@@ -24,15 +26,23 @@ const LAST_KEY = 'aldente-last-step';
 const BUSY_MS = 300;
 
 /** Selects a node and leaves the map as it is.
- *  Example: `selectIn({ module: null, selected: null }, 'go:main/run')` stays on the map of all modules. */
+ *  Example: `selectIn({ module: null, selected: null, unpacked: [] }, 'go:main/run')` stays on the map of all modules. */
 export function selectIn(view: View, id: string): View {
   return { ...view, selected: id };
 }
 
 /** Opens a module, or the map for null, and keeps the selection.
- *  Example: `openIn({ module: null, selected: 'go:main' }, 'go:main')`. */
+ *  Example: `openIn({ module: null, selected: 'go:main', unpacked: [] }, 'go:main')`. */
 export function openIn(view: View, module: string | null): View {
   return { ...view, module };
+}
+
+/** Goes to the map with a module opened in place, or closed again.
+ *  Example: `placeIn(view, 'go:main', true).unpacked` ends with `'go:main'`. */
+export function placeIn(view: View, id: string, open: boolean): View {
+  if (open && view.unpacked.includes(id)) return { ...view, module: null };
+  const others = view.unpacked.filter((u) => u !== id);
+  return { ...view, module: null, unpacked: open ? [...others, id] : others };
 }
 
 /** Reads a step back from a browser history entry; null if it is not one of ours.
@@ -40,10 +50,10 @@ export function openIn(view: View, module: string | null): View {
 export function stepOf(state: unknown): Step | null {
   const { view, at } = (state ?? {}) as Partial<Step>;
   const id = (v: unknown) => v === null || typeof v === 'string';
-  return typeof at === 'number' && view && id(view.module) && id(view.selected) ? { view, at } : null;
+  return typeof at === 'number' && view && id(view.module) && id(view.selected) && Array.isArray(view.unpacked) && view.unpacked.every((u) => typeof u === 'string') ? { view, at } : null;
 }
 
-const same = (a: View, b: View) => a.module === b.module && a.selected === b.selected;
+const same = (a: View, b: View) => a.module === b.module && a.selected === b.selected && a.unpacked.join('\n') === b.unpacked.join('\n');
 
 /** Keeps the views in the browser's history and calls `show` for each one to
  *  display, the first included. After a reload it continues where it was.

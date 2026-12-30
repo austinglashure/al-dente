@@ -31,6 +31,16 @@ impl Params {
             .find(|(k, _)| k == key)
             .map(|(_, v)| v.as_str())
     }
+
+    /// Every value of `key`, in order.
+    ///
+    /// Example: `open=go:a&open=go:b` gives both for `all("open")`.
+    pub fn all(&self, key: &str) -> impl Iterator<Item = &str> {
+        self.0
+            .iter()
+            .filter(move |(k, _)| k == key)
+            .map(|(_, v)| v.as_str())
+    }
 }
 
 /// Percent-decodes one component; invalid escapes are kept as written and
@@ -76,6 +86,7 @@ mod tests {
         ));
         assert_eq!(p.get("id"), Some("clojure:shop.core/charge!"));
         assert_eq!(p.get("q"), Some("b c"));
+        assert_eq!(p.all("q").collect::<Vec<_>>(), ["b c", "second"]);
         assert_eq!(p.get("flag"), Some(""));
         assert_eq!(p.get("none"), None);
         assert_eq!(decode("100%"), "100%");

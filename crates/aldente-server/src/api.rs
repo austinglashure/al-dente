@@ -16,6 +16,9 @@ type St = State<Arc<AppState>>;
 
 /// How many modules `/graph` returns unless `top` says otherwise.
 const MODULES: usize = 300;
+/// How many modules can be open on the map, and how many definitions each shows.
+const OPEN: usize = 30;
+const EACH: usize = 50;
 /// The most definitions `/expand` returns.
 const DEFINITIONS: usize = 200;
 /// The most matches `/search` returns.
@@ -66,13 +69,31 @@ fn id(p: &Params, tag: &str) -> Result<NodeId, Box<Response>> {
     })
 }
 
-/// `GET /graph?top=`: the busiest modules and the calls between them.
+/// `GET /graph?top=&open=`: the busiest modules and the calls between them,
+/// with each module in `open` replaced by its busiest definitions.
 ///
 /// Example: `?top=50` gives at most 50 modules, `truncated` if there are more.
 pub async fn graph(State(s): St, RawQuery(q): RawQuery) -> Response {
     let p = Params::parse(q.as_deref());
     let top = p.get("top").and_then(|t| t.parse().ok()).unwrap_or(MODULES);
-    ok(&s, "graph", s.repository.graph.modules(top))
+    let open: Result<Vec<NodeId>, _> = p.all("open").map(str::parse).collect();
+    let Ok(open) = open else {
+        return err(
+            StatusCode::BAD_REQUEST,
+            "graph",
+            ErrorCode::Usage,
+            "open must be a module ID like go:main",
+        );
+    };
+    if open.len() > OPEN {
+        return err(
+            StatusCode::BAD_REQUEST,
+            "graph",
+            ErrorCode::Usage,
+            "at most 30 modules can be open in place; close one first",
+        );
+    }
+    ok(&s, "graph", s.repository.graph.unpacked(top, &open, EACH))
 }
 
 /// `GET /expand?id=`: a module's busiest definitions and the calls between them.

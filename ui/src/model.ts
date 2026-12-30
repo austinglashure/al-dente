@@ -17,12 +17,29 @@ export interface EdgeAttrs {
   color: string;
 }
 
-export type CanvasGraph = Graph<NodeAttrs, EdgeAttrs>;
+/** The circle around a module that is opened in place. */
+export interface Ring {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  r: number;
+}
+
+export interface GraphAttrs {
+  rings: Ring[];
+  /** What the canvas is scaled to; null for all that is on it. */
+  frame: { x: [number, number]; y: [number, number] } | null;
+}
+
+export type CanvasGraph = Graph<NodeAttrs, EdgeAttrs, GraphAttrs>;
 
 /** A new, empty canvas graph.
  *  Example: `newGraph().order` is 0. */
 export function newGraph(): CanvasGraph {
-  return new Graph<NodeAttrs, EdgeAttrs>({ type: 'directed' });
+  const g = new Graph<NodeAttrs, EdgeAttrs, GraphAttrs>({ type: 'directed' });
+  g.replaceAttributes({ rings: [], frame: null });
+  return g;
 }
 
 /** Whether a node is a module (a namespace, file or package).
@@ -38,11 +55,11 @@ export function moduleOf(id: string): string {
   return slash < 0 ? id : id.slice(0, slash);
 }
 
-/** The node to mark for what is selected: itself, or else its module, or null if neither is there.
+/** What to mark for what is selected: itself, or else its module (a node, or the ring around it), or null if neither is there.
  *  Example: on the map of all modules, `markFor(g, 'go:main/run')` is `'go:main'`. */
 export function markFor(g: CanvasGraph, selected: string | null): string | null {
   if (selected === null) return null;
-  return [selected, moduleOf(selected)].find((id) => g.hasNode(id)) ?? null;
+  return [selected, moduleOf(selected)].find((id) => g.hasNode(id) || g.getAttribute('rings').some((r) => r.id === id)) ?? null;
 }
 
 /** Where nodes are on the canvas, by ID. */
@@ -59,6 +76,7 @@ export function positions(g: CanvasGraph): Positions {
  *  Example: `fill(g, { nodes: [a, b], edges: [a→b], truncated: false })` gives 2 nodes and 1 edge. */
 export function fill(g: CanvasGraph, p: Payload, at: Positions = new Map()): void {
   g.clear();
+  g.replaceAttributes({ rings: [], frame: null });
   for (const n of p.nodes) {
     g.mergeNode(n.id, {
       label: n.name,

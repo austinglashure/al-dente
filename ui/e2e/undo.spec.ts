@@ -18,7 +18,7 @@ async function walk(page: Page) {
   await openFolders(page);
   await listed(page, 'python:py.shop.cart').click();
   await expect(heading(page)).toHaveText('py/shop/cart.py');
-  await page.getByRole('button', { name: 'Show its functions' }).click();
+  await page.getByRole('button', { name: 'Open', exact: true }).click();
   await listed(page, 'python:py.shop.cart/checkout').click();
   await expect(heading(page)).toHaveText('checkout');
   await page.getByTestId('callees').getByRole('button', { name: 'Cart.add' }).click();

@@ -5,7 +5,7 @@ import { Details, type Selected } from './Details';
 afterEach(cleanup);
 const near = (id: string) => ({ id, name: id.slice(id.indexOf('/') + 1) });
 const show = (node: Selected['node'], callers: Selected['callers']) => {
-  render(<Details d={{ node, callers, callees: [], source: null }} openModule={null} onSelect={() => undefined} onOpen={() => undefined} />);
+  render(<Details d={{ node, callers, callees: [], source: null }} openModule={null} inPlace={false} onMap={false} onSelect={() => undefined} onOpen={() => undefined} onPlace={() => undefined} />);
   return [...screen.getByTestId('callers').querySelectorAll('li')].map((li) => [li.querySelector('button')?.textContent, li.querySelector('.elsewhere')?.textContent]);
 };
 
@@ -25,7 +25,7 @@ test("a module's callers are modules, so there is nothing to tell apart", () => 
 });
 
 const text = (node: Selected['node']) => {
-  render(<Details d={{ node, callers: [], callees: [], source: null }} openModule={null} onSelect={() => undefined} onOpen={() => undefined} />);
+  render(<Details d={{ node, callers: [], callees: [], source: null }} openModule={null} inPlace={false} onMap={false} onSelect={() => undefined} onOpen={() => undefined} onPlace={() => undefined} />);
   const said = [...screen.getByTestId('details').querySelectorAll('h2, p')].map((e) => e.textContent);
   cleanup();
   return said;
@@ -39,4 +39,29 @@ test('a module is headed by its file, which says its name and language too', () 
 
 test('a function has its name and where it is', () => {
   expect(text({ id: 'typescript:src.api/get', kind: 'definition', name: 'get', lang: 'typescript', module: 'src.api', loc: { file: 'src/api.ts', line: 7 } })).toEqual(['get', 'src/api.ts:7']);
+});
+
+const buttons = (node: Selected['node'], where: { openModule?: string; inPlace?: boolean; onMap?: boolean }) => {
+  const at = { openModule: null, inPlace: false, onMap: false, ...where };
+  render(<Details d={{ node, callers: [], callees: [], source: null }} {...at} onSelect={() => undefined} onOpen={() => undefined} onPlace={() => undefined} />);
+  const names = screen.queryAllByRole('button').map((b) => b.textContent);
+  cleanup();
+  return names;
+};
+
+test('a module with functions can be opened, on its own or in place', () => {
+  const module = { id: 'go:main', kind: 'module' as const, name: 'main', lang: 'go', members: 2 };
+  expect(buttons(module, { onMap: true })).toEqual(['Open', 'Open in place']);
+  expect(buttons(module, { inPlace: true })).toEqual(['Open', 'Close in place']);
+  expect(buttons(module, { openModule: 'go:main' })).toEqual(['Open in place']);
+  expect(buttons({ ...module, members: 0 }, { onMap: true })).toEqual([]);
+});
+
+test('a function can be shown on the map, and close the module it is in', () => {
+  const run = { id: 'go:main/run', kind: 'definition' as const, name: 'run', lang: 'go', module: 'main' };
+  expect(buttons(run, {})).toEqual(['Show on the map']);
+  expect(buttons(run, { inPlace: true, onMap: true })).toEqual(['Close in place']);
+  // One that is not among the functions shown in place.
+  expect(buttons(run, { inPlace: true })).toEqual(['Show on the map', 'Close in place']);
+  expect(buttons(run, { openModule: 'go:main', onMap: true })).toEqual([]);
 });

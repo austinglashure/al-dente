@@ -24,6 +24,8 @@ button:disabled { color: #999; cursor: default; }
 .button { position: relative; padding: 3px 10px; border: 1px solid transparent; border-radius: 5px; }
 .button:hover:enabled { background: #eef4fa; border-color: #08519c; }
 .button:active:enabled { transform: translateY(1px); background: #d6e6f4; }
+/* Wraps, where the panel is narrow, before the words do. */
+.actions { display: flex; flex-wrap: wrap; column-gap: 14px; }
 /* Text lines up with what is above it; the outline sticks out. */
 .right .button { margin-left: -11px; }
 .left li .button, .right li .button { margin-left: -6px; padding: 1px 5px; }

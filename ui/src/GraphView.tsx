@@ -4,14 +4,16 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import Sigma from 'sigma';
 import { drawLabelWithHalo } from './labelHalo';
-import type { CanvasGraph, EdgeAttrs, NodeAttrs } from './model';
+import { LabelRoom } from './labelRoom';
+import { moduleOf, type CanvasGraph, type EdgeAttrs, type NodeAttrs } from './model';
+import { drawRings } from './rings';
 import { zoomSizeRatio } from './zoomScale';
 
 interface Props {
   graph: CanvasGraph;
   /** Changes whenever the graph does; a redraw follows. */
   version: number;
-  /** The node that stands out, with its calls. */
+  /** The node or ring that stands out, a node with its calls. */
   marked: string | null;
   onSelect: (id: string) => void;
   onOpen: (id: string) => void;
@@ -30,17 +32,29 @@ export function GraphView({ graph, version, marked, onSelect, onOpen }: Props) {
 
   useEffect(() => {
     if (!container.current) return;
+    const room = new LabelRoom();
     const s = new Sigma<NodeAttrs, EdgeAttrs>(graph, container.current, {
       allowInvalidContainer: true,
       defaultEdgeType: 'arrow',
       labelRenderedSizeThreshold: 4,
       zoomToSizeRatioFunction: zoomSizeRatio,
-      defaultDrawNodeLabel: drawLabelWithHalo,
-      nodeReducer: (id, a) => ({ ...a, highlighted: id === now.current.marked }),
+      // A name that would cover another shows up when zoomed in.
+      defaultDrawNodeLabel: (context, data, settings) => {
+        context.font = `${settings.labelWeight} ${settings.labelSize}px ${settings.labelFont}`;
+        const width = context.measureText(data.label ?? '').width;
+        if (room.take(data.x + data.size + 3, data.y - settings.labelSize / 2, width, settings.labelSize)) drawLabelWithHalo(context, data, settings);
+      },
+      // Functions opened in place are there to be read; Sigma would hide most names.
+      nodeReducer: (id, a) => ({ ...a, highlighted: id === now.current.marked, forceLabel: id !== moduleOf(id) && graph.getAttribute('rings').length > 0 }),
       edgeReducer: (key, a) => {
         const at = now.current.marked;
         return at !== null && graph.extremities(key).includes(at) ? { ...a, color: '#08519c', zIndex: 1 } : a;
       },
+    });
+    const under = s.createCanvas('rings', { beforeLayer: 'edges' });
+    s.on('beforeRender', () => {
+      room.clear();
+      drawRings(s, graph, under, now.current.marked);
     });
     s.on('clickNode', ({ node }) => now.current.onSelect(node));
     s.on('doubleClickNode', (e) => {
@@ -59,8 +73,13 @@ export function GraphView({ graph, version, marked, onSelect, onOpen }: Props) {
   }, [graph]);
 
   useEffect(() => {
+    sigma.current?.setCustomBBox(graph.getAttribute('frame'));
     sigma.current?.refresh();
-  }, [version, marked]);
+  }, [graph, version, marked]);
 
-  return <div ref={container} className="canvas" data-testid="canvas" data-nodes={graph.order} data-edges={graph.size} data-marked={marked ?? undefined} />;
+  const opened = graph
+    .getAttribute('rings')
+    .map((r) => r.id)
+    .join(' ');
+  return <div ref={container} className="canvas" data-testid="canvas" data-nodes={graph.order} data-edges={graph.size} data-marked={marked ?? undefined} data-opened={opened || undefined} />;
 }

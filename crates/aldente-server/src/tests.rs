@@ -279,6 +279,7 @@ fn answers_match_the_schemas() {
     for (path, name) in [
         ("graph", "graph"),
         ("graph?top=1", "graph"),
+        ("graph?open=clojure:a&open=clojure:b", "graph"),
         ("expand?id=clojure:a", "graph"),
         ("node?id=clojure:a/f", "show"),
         ("node?id=clojure:a", "show"),
@@ -294,10 +295,13 @@ fn answers_match_the_schemas() {
             assert!(validator.is_valid(value), "{path}: {value:#}");
         }
     }
+    let too_many = format!("graph?{}", "open=go:a&".repeat(31));
     for (path, status) in [
         ("node?id=clojure:a/nope", 404),
         ("expand?id=clojure:a/f", 404),
         ("node", 400),
+        ("graph?open=nonsense", 400),
+        (&too_many, 400),
         ("nope", 404),
     ] {
         assert_eq!(s.ok_get(&format!("/api/v1/{path}")).0, status, "{path}");

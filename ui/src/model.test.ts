@@ -40,5 +40,7 @@ test('what is selected is marked on the map, or else its module', () => {
   expect(markFor(g, 'go:b/run')).toBe('go:b/run');
   expect(markFor(g, 'go:a/run')).toBe('go:a');
   expect(markFor(g, 'go:c/run')).toBeNull();
+  g.setAttribute('rings', [{ id: 'go:c', label: 'c', x: 0, y: 0, r: 1 }]);
+  expect(markFor(g, 'go:c/run')).toBe('go:c');
   expect(markFor(g, null)).toBeNull();
 });

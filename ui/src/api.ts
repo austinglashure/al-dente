@@ -21,12 +21,12 @@ export function initToken(): string {
   return token;
 }
 
-type Params = Record<string, string | number>;
+type Params = Record<string, string | number | string[]>;
 
-/** Builds an API path with query parameters.
+/** Builds an API path with query parameters; a list gives one for each value.
  *  Example: `apiPath('node', { id: 'a b' })` is `/api/v1/node?id=a+b`. */
 export function apiPath(endpoint: string, params: Params = {}): string {
-  const s = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString();
+  const s = new URLSearchParams(Object.entries(params).flatMap(([k, v]) => [v].flat().map((one) => [k, String(one)]))).toString();
   return `/api/v1/${endpoint}${s ? `?${s}` : ''}`;
 }
 
@@ -58,6 +58,8 @@ export class Api {
 
   /** The busiest modules and the calls between them. */
   modules = () => this.once('graph', {});
+  /** The same with some modules replaced by their busiest functions. */
+  unpacked = (open: string[]) => this.once('graph', { open });
   /** A module's busiest functions and the calls between them. */
   functions = (id: string) => this.once('expand', { id });
   node = (id: string) => this.json<ShowResult>('node', { id });

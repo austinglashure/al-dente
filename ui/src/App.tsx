@@ -5,13 +5,16 @@ import { useCallback, useMemo, useRef, useState, type CSSProperties } from 'reac
 import { Api, initToken } from './api';
 import { Details, type Selected } from './Details';
 import { GraphView } from './GraphView';
+import { glide } from './glide';
 import { layout } from './layout';
-import { fill, markFor, moduleOf, newGraph, positions, type Positions } from './model';
+import { fill, markFor, moduleOf, newGraph, type Positions } from './model';
 import { FolderRows, NodeRow, type Outline } from './NodeList';
 import { Border, usePanels } from './panels';
+import { startingAt, withRings, type Scene } from './scene';
 import { foldersOf, tree } from './tree';
 import type { GNode, Payload } from './types';
-import { openIn, selectIn, useViewHistory, type View } from './viewHistory';
+import { boxOf } from './unpack';
+import { openIn, placeIn, selectIn, useViewHistory, type View } from './viewHistory';
 
 /** Search results are already where the reader is looking. */
 const ignore = () => undefined;
@@ -24,6 +27,8 @@ export function App() {
   const [shown, setShown] = useState<Payload>({ nodes: [], edges: [], truncated: false });
   /** The open module, or null on the map of all modules. */
   const [module, setModule] = useState<string | null>(null);
+  /** The modules opened in place on the map. */
+  const [unpacked, setUnpacked] = useState<string[]>([]);
   const [selected, setSelected] = useState<Selected | null>(null);
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<GNode[] | null>(null);
@@ -38,37 +43,68 @@ export function App() {
   // Answers can arrive out of order; only the latest request of a kind counts.
   const latest = useRef({ canvas: 0, details: 0, search: 0 });
 
-  /** The module asked for last; undefined if there was none or it failed. */
-  const asked = useRef<string | null | undefined>(undefined);
-  /** Finished layouts, so going back finds everything where it was. */
-  const settled = useRef(new Map<string | null, Positions>());
+  /** The canvas asked for last; undefined if there was none or it failed. */
+  const asked = useRef<string | undefined>(undefined);
+  /** Layouts by module (null for the map), so going back finds everything where it was. */
+  const layouts = useRef(new Map<string | null, Promise<Positions>>());
+  const laidOut = useCallback((id: string | null, payload: Payload) => {
+    const kept = layouts.current.get(id);
+    if (kept) return kept;
+    const at = layout(payload);
+    layouts.current.set(id, at);
+    at.catch(() => layouts.current.delete(id));
+    return at;
+  }, []);
+
+  /** What to draw for a view, and where. */
+  const arrange = useCallback(
+    async ({ module, unpacked }: View): Promise<Scene> => {
+      if (module !== null) {
+        const payload = await api.functions(module);
+        return { payload, at: await laidOut(module, payload), rings: [], frame: null };
+      }
+      const all = await api.modules();
+      const base = await laidOut(null, all);
+      if (unpacked.length === 0) return { payload: all, at: base, rings: [], frame: boxOf(base) };
+      const [payload, opened] = await Promise.all([api.unpacked(unpacked), Promise.all(unpacked.map((id) => api.node(id)))]);
+      return { payload, ...withRings(base, payload, opened.map((o) => o.node)), frame: boxOf(base) };
+    },
+    [api, laidOut],
+  );
+
+  /** Whether the map of modules is on the canvas, not one module or nothing. */
+  const onMap = useRef(false);
+  const stopGliding = useRef<() => void>(() => undefined);
 
   /** Shows a module's functions, or the map of modules, unless it is there already. */
   const showCanvas = useCallback(
-    async (id: string | null) => {
-      if (asked.current === id) return;
-      asked.current = id;
+    async (view: View) => {
+      const key = JSON.stringify([view.module, view.module === null && view.unpacked]);
+      if (asked.current === key) return;
+      asked.current = key;
       const turn = ++latest.current.canvas;
       try {
-        const payload = await (id === null ? api.modules() : api.functions(id));
+        const { payload, at, rings, frame } = await arrange(view);
         if (turn !== latest.current.canvas) return;
-        const at = settled.current.get(id);
-        fill(graph, payload, at);
+        stopGliding.current();
+        const glides = onMap.current && view.module === null;
+        const were = graph.getAttribute('rings');
+        const start = glides ? startingAt(graph, at) : at;
+        fill(graph, payload, start);
+        graph.replaceAttributes({ rings: glides ? were.filter((w) => rings.some((r) => r.id === w.id)) : rings, frame });
+        if (glides) stopGliding.current = glide(graph, at, rings);
+        onMap.current = view.module === null;
         setShown(payload);
-        setModule(id);
+        setModule(view.module);
+        setUnpacked(view.module === null ? view.unpacked : []);
         setVersion((v) => v + 1);
-        if (at) return;
-        layout(graph, () => {
-          if (turn === latest.current.canvas) settled.current.set(id, positions(graph));
-          setVersion((v) => v + 1);
-        });
       } catch (e) {
         if (turn !== latest.current.canvas) return;
         asked.current = undefined;
         fail(e);
       }
     },
-    [api, graph, fail],
+    [arrange, graph, fail],
   );
 
   const showDetails = useCallback(
@@ -126,13 +162,14 @@ export function App() {
       const inside = view.selected === null ? null : moduleOf(view.selected);
       if (view.module !== null) void openModule(view.module);
       else if (inside !== null && inside !== view.selected) void openModule(inside);
-      void showCanvas(view.module);
+      void showCanvas(view);
       void showDetails(view.selected);
     },
     [api, fail, openModule, showCanvas, showDetails],
   );
   const { go, undo, redo, canUndo, canRedo, moved } = useViewHistory(show);
   const open = (id: string | null) => go((view) => openIn(view, id));
+  const place = (id: string, opened: boolean) => go((view) => placeIn(view, id, opened));
   const select = (id: string) => go((view) => selectIn(view, id));
 
   const search = (q: string) => {
@@ -189,7 +226,7 @@ export function App() {
             All modules
           </button>
           {module !== null && <span data-testid="open-module"> › {module.slice(module.indexOf(':') + 1)}</span>}
-          {shown.truncated && <span className="muted"> Showing the {graph.order} busiest {what}; search finds the rest.</span>}
+          {shown.truncated && <span className="muted"> Showing the {module === null ? modules.nodes.length : graph.order} busiest {what}; search finds the rest.</span>}
           {error && (
             <span className="error" role="alert">
               {error}
@@ -200,7 +237,15 @@ export function App() {
       </main>
       <aside className="right">
         {selected ? (
-          <Details d={selected} openModule={module} onSelect={select} onOpen={open} />
+          <Details
+            d={selected}
+            openModule={module}
+            inPlace={unpacked.includes(moduleOf(selected.node.id))}
+            onMap={graph.hasNode(selected.node.id)}
+            onSelect={select}
+            onOpen={open}
+            onPlace={place}
+          />
         ) : (
           <p className="muted">Click a module or function to see its callers, callees and source. Double-click it to see its module on the map.</p>
         )}
