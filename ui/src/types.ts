@@ -44,6 +44,23 @@ export interface ShowResult {
   callees: Neighbor[];
 }
 
+/** A function that a change could affect. */
+export interface Affected extends Neighbor {
+  /** How many calls away from the change. */
+  steps: number;
+  /** What it calls that is one step closer to the change. */
+  via: string;
+}
+
+export interface Impact {
+  node: GNode;
+  /** The nearest first. */
+  affected: Affected[];
+  definitions: number;
+  modules: number;
+  truncated: boolean;
+}
+
 export interface FindResult {
   matches: GNode[];
 }

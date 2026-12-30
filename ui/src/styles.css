@@ -44,9 +44,18 @@ li ul { padding-left: 14px; }
 .left li .arrow + .button { margin-left: -1px; }
 .left .no-arrow > .button { margin-left: 15px; }
 .outline { padding-left: 34px; }
-/* The colours of their lines and halos on the map (`under.ts`). */
+/* The colours of their lines and halos on the map (`spotlight.ts`). */
 .focused [data-testid='callers'] h3::before, .focused [data-testid='callees'] h3::before { content: '' / ''; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: #d95f02; }
 .focused [data-testid='callees'] h3::before { background: #08519c; }
+/* The steps have the colours they have on the map (`spotlight.ts`). */
+.step h3::before { content: '' / ''; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: #fdbe85; }
+.step-1 h3::before { background: #a63603; }
+.step-2 h3::before { background: #e6550d; }
+.step-3 h3::before { background: #fd8d3c; }
+.impact { margin: 10px 0; padding-bottom: 2px; border-bottom: 1px solid #ddd; }
+.impact p { margin: 6px 0; }
+/* Each calls the next. */
+.chain li + li::before { content: '↳' / 'calls'; margin-right: 8px; color: #777; }
 /* The module of a caller or callee that is not in the one shown. */
 .elsewhere { margin-left: 4px; padding: 0 6px; border-radius: 8px; background: #eee; color: #555; font-size: 0.8rem; overflow-wrap: anywhere; }
 .muted { color: #666; }

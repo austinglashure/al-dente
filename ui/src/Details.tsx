@@ -1,9 +1,10 @@
 // What is known about the selected module or function. Every repository
 // string is rendered as React text.
 
+import { ImpactList } from './ImpactList';
 import { isModule, moduleOf } from './model';
 import { Source } from './Source';
-import type { Neighbor, ShowResult } from './types';
+import type { Impact, Neighbor, ShowResult } from './types';
 
 export interface Selected extends ShowResult {
   source: { text: string; first: number } | null;
@@ -43,21 +44,25 @@ interface Props {
   onMap: boolean;
   /** Whether this is what is in focus. */
   focused: boolean;
+  /** What the impact is shown of, if it is; not only for this. */
+  impact: Impact | null;
   onSelect: (id: string) => void;
   onOpen: (module: string) => void;
   onPlace: (module: string, open: boolean) => void;
   onFocus: (id: string | null) => void;
+  onImpact: (id: string | null) => void;
 }
 
 /** What can be done with a module or function on the map. */
-function Actions({ d, openModule, inPlace, onMap, focused, onOpen, onPlace, onFocus }: Props) {
+function Actions({ d, openModule, inPlace, onMap, focused, impact, onOpen, onPlace, onFocus, onImpact }: Props) {
   const { node } = d;
   const module = moduleOf(node.id);
   const hasFunctions = !isModule(node) || Boolean(node.members);
   const canOpen = hasFunctions && openModule !== module && (isModule(node) || !onMap);
   const canPlace = hasFunctions && (isModule(node) || inPlace);
   const canFocus = focused || d.callers.length + d.callees.length > 0;
-  if (!canOpen && !canPlace && !canFocus) return null;
+  const showsImpact = impact?.node.id === node.id;
+  if (!hasFunctions && !canFocus) return null;
   return (
     <div className="actions">
       {canOpen && (
@@ -75,14 +80,19 @@ function Actions({ d, openModule, inPlace, onMap, focused, onOpen, onPlace, onFo
           {focused ? 'Stop focusing' : 'Focus'}
         </button>
       )}
+      {hasFunctions && (
+        <button type="button" className="button" title="Show everything that calls this, directly or through others" onClick={() => onImpact(showsImpact ? null : node.id)}>
+          {showsImpact ? 'Stop showing impact' : 'Impact'}
+        </button>
+      )}
     </div>
   );
 }
 
 /** The right panel.
- *  Example: `<Details d={selected} openModule={null} inPlace={false} onMap focused={false} onSelect={select} onOpen={open} onPlace={place} onFocus={focusOn} />`. */
+ *  Example: `<Details d={selected} openModule={null} inPlace={false} onMap focused={false} impact={null} onSelect={select} onOpen={open} onPlace={place} onFocus={focusOn} onImpact={impactOf} />`. */
 export function Details(props: Props) {
-  const { d, onSelect } = props;
+  const { d, impact, onSelect } = props;
   const { node, source } = d;
   const file = node.loc?.file;
   // The path says a module's name and language too, unless it is a Go package of many files.
@@ -97,6 +107,7 @@ export function Details(props: Props) {
         </p>
       )}
       <Actions {...props} />
+      {impact && <ImpactList impact={impact} selected={node.id} onSelect={onSelect} />}
       {node.signature && <pre>{node.signature}</pre>}
       {node.doc && <p className="doc">{node.doc}</p>}
       {source && <Source key={node.id} text={source.text} first={source.first} lang={node.lang} />}

@@ -12,6 +12,8 @@ export interface View {
   unpacked: string[];
   /** What is in focus while the rest fades. */
   focus: string | null;
+  /** What the impact of a change is shown for; not together with focus. */
+  impact: string | null;
 }
 
 /** A view and its position in the browser's history. */
@@ -20,7 +22,7 @@ export interface Step {
   at: number;
 }
 
-const START: Step = { view: { module: null, selected: null, unpacked: [], focus: null }, at: 0 };
+const START: Step = { view: { module: null, selected: null, unpacked: [], focus: null, impact: null }, at: 0 };
 /** Where the newest step's position is kept: the browser does not tell. */
 const LAST_KEY = 'aldente-last-step';
 /** How long to ignore undo while the browser is still doing the previous one,
@@ -50,7 +52,13 @@ export function placeIn(view: View, id: string, open: boolean): View {
 /** Focuses on a node, or on nothing.
  *  Example: `focusIn(view, 'go:main/run')`. */
 export function focusIn(view: View, focus: string | null): View {
-  return { ...view, focus };
+  return { ...view, focus, impact: null };
+}
+
+/** Shows the impact of changing a node, or stops.
+ *  Example: `impactIn(view, 'go:main/run')`. */
+export function impactIn(view: View, impact: string | null): View {
+  return { ...view, impact, focus: null };
 }
 
 /** Reads a step back from a browser history entry; null if it is not one of ours.
@@ -58,10 +66,10 @@ export function focusIn(view: View, focus: string | null): View {
 export function stepOf(state: unknown): Step | null {
   const { view, at } = (state ?? {}) as Partial<Step>;
   const id = (v: unknown) => v === null || typeof v === 'string';
-  return typeof at === 'number' && view && id(view.module) && id(view.selected) && id(view.focus) && Array.isArray(view.unpacked) && view.unpacked.every((u) => typeof u === 'string') ? { view, at } : null;
+  return typeof at === 'number' && view && id(view.module) && id(view.selected) && id(view.focus) && id(view.impact) && Array.isArray(view.unpacked) && view.unpacked.every((u) => typeof u === 'string') ? { view, at } : null;
 }
 
-const same = (a: View, b: View) => a.module === b.module && a.selected === b.selected && a.focus === b.focus && a.unpacked.join('\n') === b.unpacked.join('\n');
+const same = (a: View, b: View) => a.module === b.module && a.selected === b.selected && a.focus === b.focus && a.impact === b.impact && a.unpacked.join('\n') === b.unpacked.join('\n');
 
 /** Keeps the views in the browser's history and calls `show` for each one to
  *  display, the first included. After a reload it continues where it was.

@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use aldente_acquire::walk::{Limits, read_inside};
+use aldente_graph::MAX_NODES;
 use aldente_model::{Envelope, ErrorCode, NodeId};
 use axum::extract::{RawQuery, State};
 use axum::http::{StatusCode, header};
@@ -121,6 +122,20 @@ pub async fn node(State(s): St, RawQuery(q): RawQuery) -> Response {
     match s.repository.graph.show(&id) {
         Some(found) => ok(&s, "show", found),
         None => not_found("show", "no such node"),
+    }
+}
+
+/// `GET /impact?id=`: what calls a node, directly or through others.
+///
+/// Example: `?id=python:shop.cart/validate`.
+pub async fn impact(State(s): St, RawQuery(q): RawQuery) -> Response {
+    let id = match id(&Params::parse(q.as_deref()), "impact") {
+        Ok(id) => id,
+        Err(res) => return *res,
+    };
+    match s.repository.graph.impact(&id, MAX_NODES) {
+        Some(found) => ok(&s, "impact", found),
+        None => not_found("impact", "no such node"),
     }
 }
 

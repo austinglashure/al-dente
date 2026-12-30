@@ -7,7 +7,7 @@ use serde_json::Value;
 use crate::cache::{CacheRemoval, CacheReport};
 use crate::doctor::DoctorReport;
 use crate::envelope::{Envelope, ServeInfo};
-use crate::graph::{FindResult, GraphPayload, ShowResult};
+use crate::graph::{FindResult, GraphPayload, ImpactResult, ShowResult};
 
 /// Names `schema_by_name` understands, sorted.
 pub const SCHEMA_NAMES: &[&str] = &[
@@ -17,6 +17,7 @@ pub const SCHEMA_NAMES: &[&str] = &[
     "envelope",
     "find",
     "graph",
+    "impact",
     "serve",
     "show",
 ];
@@ -55,6 +56,7 @@ pub fn schema_by_name(name: &str) -> Option<Value> {
         "envelope" => Some(envelope_schema()),
         "find" => Some(schemars::schema_for!(FindResult).to_value()),
         "graph" => Some(schemars::schema_for!(GraphPayload).to_value()),
+        "impact" => Some(schemars::schema_for!(ImpactResult).to_value()),
         "serve" => Some(schemars::schema_for!(ServeInfo).to_value()),
         "show" => Some(schemars::schema_for!(ShowResult).to_value()),
         _ => None,

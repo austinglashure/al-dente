@@ -57,9 +57,3 @@ export function reach(g: CanvasGraph, d: ShowResult | null): Reach {
   }
   return found;
 }
-
-/** Whether a node or ring is part of it.
- *  Example: `includes(reach(g, d), d.node.id)` is `true` if it is on the canvas. */
-export function includes(r: Reach, id: string): boolean {
-  return r.self.has(id) || r.callers.has(id) || r.callees.has(id);
-}

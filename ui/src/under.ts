@@ -3,12 +3,8 @@
 
 import type Sigma from 'sigma';
 import { moduleOf, type CanvasGraph, type EdgeAttrs, type NodeAttrs } from './model';
-import type { Reach } from './reach';
+import type { Spotlight } from './spotlight';
 
-/** Lines and halos of what calls the thing in focus, and of what it calls. The
- *  headings in the right panel have the same colours, in `styles.css`. */
-export const CALLER = '#d95f02';
-export const CALLEE = '#08519c';
 const HALO = 3;
 
 type Canvas = Sigma<NodeAttrs, EdgeAttrs>;
@@ -54,17 +50,17 @@ export function drawRings(sigma: Canvas, graph: CanvasGraph, canvas: HTMLCanvasE
 }
 
 /** Draws the halos of callers and callees of what is in focus, if anything is.
- *  Example: `sigma.on('beforeRender', () => drawHalos(sigma, graph, canvas, focus))`. */
-export function drawHalos(sigma: Canvas, graph: CanvasGraph, canvas: HTMLCanvasElement, focus: Reach | null): void {
+ *  Example: `sigma.on('beforeRender', () => drawHalos(sigma, graph, canvas, light))`. */
+export function drawHalos(sigma: Canvas, graph: CanvasGraph, canvas: HTMLCanvasElement, light: Spotlight | null): void {
   const context = clean(sigma, canvas);
-  if (!context || !focus) return;
-  // One that both calls and is called gets both halos, one around the other.
-  const halo = (id: string, color: string, wider: number) => {
+  if (!context || !light) return;
+  for (const [id, colors] of light.halos) {
     const a = graph.getNodeAttributes(id);
-    circle(context, sigma.graphToViewport(a), sigma.scaleSize(a.size) + HALO + wider);
-    context.fillStyle = color;
-    context.fill();
-  };
-  for (const id of focus.callers) halo(id, CALLER, focus.callees.has(id) ? HALO : 0);
-  for (const id of focus.callees) halo(id, CALLEE, 0);
+    // The outermost first, so that the others are on top of it.
+    [...colors].reverse().forEach((color, i) => {
+      circle(context, sigma.graphToViewport(a), sigma.scaleSize(a.size) + HALO * (colors.length - i));
+      context.fillStyle = color;
+      context.fill();
+    });
+  }
 }

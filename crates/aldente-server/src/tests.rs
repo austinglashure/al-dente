@@ -284,6 +284,8 @@ fn answers_match_the_schemas() {
         ("node?id=clojure:a/f", "show"),
         ("node?id=clojure:a", "show"),
         ("search?q=F&limit=1", "find"),
+        ("impact?id=clojure:a/f", "impact"),
+        ("impact?id=clojure:a", "impact"),
     ] {
         let (status, _, body) = s.ok_get(&format!("/api/v1/{path}"));
         assert_eq!(status, 200, "{path}");
@@ -300,6 +302,7 @@ fn answers_match_the_schemas() {
         ("node?id=clojure:a/nope", 404),
         ("expand?id=clojure:a/f", 404),
         ("node", 400),
+        ("impact?id=clojure:a/nope", 404),
         ("graph?open=nonsense", 400),
         (&too_many, 400),
         ("nope", 404),

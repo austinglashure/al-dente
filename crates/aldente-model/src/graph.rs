@@ -109,6 +109,31 @@ pub struct ShowResult {
     pub callees: Vec<Neighbor>,
 }
 
+/// A definition that a change could affect.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Affected {
+    pub id: NodeId,
+    pub name: String,
+    /// How many calls away from the change: 1 for a direct caller.
+    pub steps: u32,
+    /// What it calls that is one step closer to the change.
+    pub via: NodeId,
+}
+
+/// Everything that calls a definition, or anything in a module, directly or
+/// through others, as far as the recorded calls tell.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ImpactResult {
+    pub node: Node,
+    /// The nearest first, then by ID.
+    pub affected: Vec<Affected>,
+    /// How many definitions there are in all, and in how many modules.
+    pub definitions: usize,
+    pub modules: usize,
+    /// Whether `affected` leaves out the furthest.
+    pub truncated: bool,
+}
+
 /// Search matches, sorted by ID.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct FindResult {

@@ -24,10 +24,10 @@ async function start(page: Page) {
 test('a click only marks what is clicked; focus adds its callers and callees', async ({ page }) => {
   await start(page);
   await expect(map(page)).toHaveAttribute('data-marked', `${cart}/checkout`);
-  await expect(map(page)).not.toHaveAttribute('data-callees', /./);
+  await expect(map(page)).not.toHaveAttribute('data-lit', /./);
   await expect(map(page)).toHaveAttribute('data-faded', '0');
   await page.getByRole('button', { name: 'Focus', exact: true }).click();
-  await expect(map(page)).toHaveAttribute('data-callees', new RegExp(`${cart}/Cart.add`));
+  await expect(map(page)).toHaveAttribute('data-lit', new RegExp(`${cart}/Cart.add`));
 });
 
 test('focus fades the rest, stays while looking around, and can be undone', async ({ page }) => {

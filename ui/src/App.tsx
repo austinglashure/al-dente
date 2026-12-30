@@ -8,14 +8,15 @@ import { GraphView } from './GraphView';
 import { glide } from './glide';
 import { layout } from './layout';
 import { fill, markFor, moduleOf, newGraph, type Positions } from './model';
+import { ImpactList } from './ImpactList';
 import { FolderRows, NodeRow, type Outline } from './NodeList';
 import { Border, usePanels } from './panels';
-import { reach } from './reach';
 import { startingAt, withRings, type Scene } from './scene';
+import { onImpact, onReach } from './spotlight';
 import { foldersOf, tree } from './tree';
-import type { GNode, Payload, ShowResult } from './types';
+import type { GNode, Impact, Payload, ShowResult } from './types';
 import { boxOf } from './unpack';
-import { focusIn, openIn, placeIn, selectIn, useViewHistory, type View } from './viewHistory';
+import { focusIn, impactIn, openIn, placeIn, selectIn, useViewHistory, type View } from './viewHistory';
 
 /** Search results are already where the reader is looking. */
 const ignore = () => undefined;
@@ -32,6 +33,7 @@ export function App() {
   const [unpacked, setUnpacked] = useState<string[]>([]);
   const [selected, setSelected] = useState<Selected | null>(null);
   const [focus, setFocus] = useState<ShowResult | null>(null);
+  const [impact, setImpact] = useState<Impact | null>(null);
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<GNode[] | null>(null);
   /** The modules in the tree on the left. */
@@ -128,12 +130,14 @@ export function App() {
     [api, fail],
   );
 
-  const showFocus = useCallback(
-    async (id: string | null) => {
+  const showLight = useCallback(
+    async ({ focus, impact }: View) => {
       const turn = ++latest.current.focus;
       try {
-        const d = id === null ? null : await api.node(id);
-        if (turn === latest.current.focus) setFocus(d);
+        const [near, all] = await Promise.all([focus === null ? null : api.node(focus), impact === null ? null : api.impact(impact)]);
+        if (turn !== latest.current.focus) return;
+        setFocus(near);
+        setImpact(all);
       } catch (e) {
         if (turn === latest.current.focus) fail(e);
       }
@@ -179,14 +183,15 @@ export function App() {
       else if (inside !== null && inside !== view.selected) void openModule(inside);
       void showCanvas(view);
       void showDetails(view.selected);
-      void showFocus(view.focus);
+      void showLight(view);
     },
-    [api, fail, openModule, showCanvas, showDetails, showFocus],
+    [api, fail, openModule, showCanvas, showDetails, showLight],
   );
   const { go, undo, redo, canUndo, canRedo, moved } = useViewHistory(show);
   const open = (id: string | null) => go((view) => openIn(view, id));
   const place = (id: string, opened: boolean) => go((view) => placeIn(view, id, opened));
   const focusOn = (id: string | null) => go((view) => focusIn(view, id));
+  const impactOf = (id: string | null) => go((view) => impactIn(view, id));
   const select = (id: string | null) => go((view) => selectIn(view, id));
 
   const search = (q: string) => {
@@ -211,7 +216,7 @@ export function App() {
   const toggleModule = (id: string) => (opened.has(id) ? toggle(id) : void openModule(id));
   // `version` stands for what is in `graph`, which changes in place.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const inFocus = useMemo(() => reach(graph, focus), [graph, version, focus]);
+  const light = useMemo(() => onReach(graph, focus) ?? onImpact(graph, impact), [graph, version, focus, impact]);
   const root = useMemo(() => tree(modules.nodes), [modules]);
   const actions = { selected: selected?.node.id ?? null, onSelect: select, onOpen: (n: GNode) => open(moduleOf(n.id)) };
   const what = module === null ? 'modules' : 'functions';
@@ -251,6 +256,11 @@ export function App() {
               Stop focusing on {focus.node.name}
             </button>
           )}
+          {impact && (
+            <button type="button" className="button" onClick={() => impactOf(null)}>
+              Stop showing the impact of {impact.node.name}
+            </button>
+          )}
           {shown.truncated && <span className="muted"> Showing the {module === null ? modules.nodes.length : graph.order} busiest {what}; search finds the rest.</span>}
           {error && (
             <span className="error" role="alert">
@@ -259,8 +269,7 @@ export function App() {
           )}
         </nav>
         <GraphView graph={graph} version={version} marked={markFor(graph, selected?.node.id ?? null)}
-          // With nothing of it on the canvas, all would fade.
-          focus={inFocus.self.size > 0 ? inFocus : null}
+          light={light}
           onSelect={select} onOpen={(id) => open(moduleOf(id))} />
       </main>
       <aside className="right">
@@ -275,7 +284,11 @@ export function App() {
             onPlace={place}
             focused={focus?.node.id === selected.node.id}
             onFocus={focusOn}
+            impact={impact}
+            onImpact={impactOf}
           />
+        ) : impact ? (
+          <ImpactList impact={impact} selected={null} onSelect={select} />
         ) : (
           <p className="muted">Click a module or function to see its callers, callees and source. Double-click it to see its module on the map.</p>
         )}

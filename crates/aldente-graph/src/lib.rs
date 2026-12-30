@@ -3,7 +3,9 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use aldente_model::{Edge, FindResult, GraphPayload, Neighbor, Node, NodeId, ShowResult};
+use aldente_model::{
+    Affected, Edge, FindResult, GraphPayload, ImpactResult, Neighbor, Node, NodeId, ShowResult,
+};
 
 /// The most nodes one payload may carry; the canvas is unreadable long before.
 pub const MAX_NODES: usize = 2000;
@@ -276,6 +278,59 @@ impl Graph {
         })
     }
 
+    /// Everything that calls a definition, or any definition of a module,
+    /// directly or through others; the nearest `limit` of them.
+    ///
+    /// Example: if `a` calls `b` and `b` calls `c`, then `impact(c, 10)` has
+    /// `b` one step away, and `a` two steps away via `b`.
+    pub fn impact(&self, id: &NodeId, limit: usize) -> Option<ImpactResult> {
+        let start = self.position(id)?;
+        let mut frontier: Vec<usize> = if self.module[start] == start {
+            self.members(start).collect()
+        } else {
+            vec![start]
+        };
+        let mut seen = vec![false; self.nodes.len()];
+        for &i in &frontier {
+            seen[i] = true;
+        }
+        let mut found: Vec<(u32, usize, usize)> = Vec::new();
+        let mut steps = 0;
+        while !frontier.is_empty() {
+            steps += 1;
+            let mut next = Vec::new();
+            for &callee in &frontier {
+                for (caller, _) in self.calls.to(callee) {
+                    if !std::mem::replace(&mut seen[caller], true) {
+                        found.push((steps, caller, callee));
+                        next.push(caller);
+                    }
+                }
+            }
+            // By ID, so that the way found does not depend on the search.
+            next.sort_unstable();
+            frontier = next;
+        }
+        found.sort_unstable();
+        let modules: BTreeSet<usize> = found.iter().map(|&(_, i, _)| self.module[i]).collect();
+        Some(ImpactResult {
+            node: self.nodes[start].clone(),
+            definitions: found.len(),
+            modules: modules.len(),
+            truncated: found.len() > limit,
+            affected: found
+                .iter()
+                .take(limit)
+                .map(|&(steps, i, via)| Affected {
+                    id: self.nodes[i].id.clone(),
+                    name: self.nodes[i].name.clone(),
+                    steps,
+                    via: self.nodes[via].id.clone(),
+                })
+                .collect(),
+        })
+    }
+
     /// The first `limit` nodes whose name or ID contains `text`, ignoring case.
     ///
     /// Example: `search("cart", 50)` finds the module `shop.cart`, what it
@@ -422,6 +477,54 @@ mod tests {
             (vec!["a"], vec!["c"])
         );
         assert_eq!(g.show(&id("go:gone/x")), None);
+    }
+
+    #[test]
+    fn impact_follows_callers_all_the_way_up() {
+        let g = sample();
+        let found = |r: &ImpactResult| -> Vec<(String, u32, String)> {
+            r.affected
+                .iter()
+                .map(|a| (a.id.to_string(), a.steps, a.via.to_string()))
+                .collect()
+        };
+        let row = |id: &str, steps, via: &str| (id.to_owned(), steps, via.to_owned());
+        let k = g.impact(&id("go:c/k"), 10).unwrap();
+        assert_eq!(
+            found(&k),
+            [
+                row("go:b/h", 1, "go:c/k"),
+                row("go:a/f", 2, "go:b/h"),
+                row("go:a/g", 2, "go:b/h"),
+            ]
+        );
+        assert_eq!((k.definitions, k.modules, k.truncated), (3, 2, false));
+        // The nearest are kept, the totals stay.
+        let one = g.impact(&id("go:c/k"), 1).unwrap();
+        assert_eq!(found(&one), [row("go:b/h", 1, "go:c/k")]);
+        assert_eq!((one.definitions, one.truncated), (3, true));
+        // A module's own definitions are what changes, not what is affected.
+        assert_eq!(found(&g.impact(&id("go:a"), 10).unwrap()), []);
+        assert_eq!(g.impact(&id("go:b"), 10).unwrap().definitions, 2);
+        assert_eq!(g.impact(&id("go:z/z"), 10), None);
+    }
+
+    #[test]
+    fn impact_ends_where_calls_go_round() {
+        let g = graph(
+            &["go:a/f", "go:a/g"],
+            &[
+                ("go:a/f", "go:a/g"),
+                ("go:a/g", "go:a/f"),
+                ("go:a/f", "go:a/f"),
+            ],
+        );
+        let r = g.impact(&id("go:a/f"), 10).unwrap();
+        assert_eq!(names_of(&r), ["g"]);
+    }
+
+    fn names_of(r: &ImpactResult) -> Vec<&str> {
+        r.affected.iter().map(|a| a.name.as_str()).collect()
     }
 
     #[test]

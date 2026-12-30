@@ -2,7 +2,7 @@
 // opened (`/?token=…`); it is kept in sessionStorage, removed from the
 // address bar, and sent as a header on every API call.
 
-import type { Envelope, FindResult, Payload, ShowResult } from './types';
+import type { Envelope, FindResult, Impact, Payload, ShowResult } from './types';
 
 const TOKEN_KEY = 'aldente-token';
 
@@ -63,6 +63,7 @@ export class Api {
   /** A module's busiest functions and the calls between them. */
   functions = (id: string) => this.once('expand', { id });
   node = (id: string) => this.json<ShowResult>('node', { id });
+  impact = (id: string) => this.json<Impact>('impact', { id });
   search = (q: string) => this.json<FindResult>('search', { q, limit: 50 });
 
   /** A function's source, or a module's whole file, and the line it starts at. */
