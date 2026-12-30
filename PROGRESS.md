@@ -12,6 +12,7 @@ Start with `cargo run --release -- ~/claude-projects/geospatial-dashboard`.
 
 - [ ] **Border functions** (e0f1100, okayed 2026-12-29): click `src/main.ts`, then "Open in place". Functions with outside calls are on the circle's border, the others inside. What a screenshot cannot show: the movement when opening and closing, and that zooming in reveals the hidden names.
 - [ ] **Focus** (e0c009a, okayed 2026-12-29): click `src/panel.ts`, then "Focus" on the right. Callers turn orange, callees blue, the rest fades. Click other things: the focus stays. Stop it with the button at the top, and with Undo. Click an empty part of the map: the selection clears. What a screenshot cannot show: whether an accidental click on the empty map, or a double-click to zoom, clears the selection when you did not want it to.
+- [ ] **Leña follows imports** (Leña branch `feat/treesitter-follow-imports`, okayed 2026-12-29): rebuild the adapter with `cd ~/lena && cargo build --release -j4 -p lena-adapter-treesitter && cp target/release/lena-adapter-treesitter ~/.lena/bin/`, then restart Al Dente. The impact of `getPlace` in `src/api.ts` is 5 functions, starting with `openPlace`; of `run` in `src/panel.ts`, 7 functions in 2 modules (it was 42 in 19).
 
 ## Phase 0. Foundations
 - [x] WP0.1 Workspace, license, CI
