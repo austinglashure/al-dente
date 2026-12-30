@@ -54,3 +54,32 @@ test('a module that is not among the busiest can be opened too', () => {
   expect(rings).toHaveLength(1);
   expect(Number.isFinite(get(at, 'go:rare/f').x)).toBe(true);
 });
+
+test('functions with calls from or to outside are on the border, the others well inside', () => {
+  const { at, rings } = unpack(base, [middle], [
+    ['go:m60/f3', 'go:m65'],
+    ['go:m55', 'go:m60/f5'],
+    ['go:m60/f1', 'go:m60/f3'],
+  ]);
+  const [ring] = rings;
+  if (!ring) throw new Error('no ring');
+  for (const f of middle.members) {
+    const out = far(get(at, f), ring) / ring.r;
+    if (f.endsWith('f3') || f.endsWith('f5')) expect(out, f).toBeCloseTo(1);
+    else expect(out, f).toBeLessThan(0.8);
+  }
+  // Each faces what it is linked to: straight right and straight left.
+  expect(get(at, 'go:m60/f3').y).toBeCloseTo(50);
+  expect(get(at, 'go:m60/f5').y).toBeCloseTo(50);
+});
+
+test('a crowded border grows until its functions fit', () => {
+  const members = fns('go:m60', 40);
+  const { at, rings } = unpack(base, [{ id: 'go:m60', members }], members.map((f) => [f, 'go:m65']));
+  const [ring] = rings;
+  if (!ring) throw new Error('no ring');
+  for (const a of members) {
+    expect(far(get(at, a), ring) / ring.r).toBeCloseTo(1);
+    for (const b of members) if (a !== b) expect(far(get(at, a), get(at, b)), `${a} ${b}`).toBeGreaterThan(3);
+  }
+});

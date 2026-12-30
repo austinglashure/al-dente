@@ -28,6 +28,6 @@ export function drawRings(sigma: Sigma<NodeAttrs, EdgeAttrs>, graph: CanvasGraph
     context.strokeStyle = ring.id === marked ? '#08519c' : '#2171b566';
     context.stroke();
     context.fillStyle = '#08519c';
-    context.fillText(ring.label, at.x, at.y - radius - 5);
+    context.fillText(ring.label, at.x, at.y - radius - 14);
   }
 }
