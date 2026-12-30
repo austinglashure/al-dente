@@ -44,7 +44,7 @@ export interface ShowResult {
   callees: Neighbor[];
 }
 
-/** A function that a change could affect. */
+/** A function that a change could affect; or a module, for its code outside any function. */
 export interface Affected extends Neighbor {
   /** How many calls away from the change. */
   steps: number;
@@ -57,6 +57,8 @@ export interface Impact {
   /** The nearest first. */
   affected: Affected[];
   definitions: number;
+  /** Modules with affected code outside any function. */
+  top_level: number;
   modules: number;
   truncated: boolean;
 }

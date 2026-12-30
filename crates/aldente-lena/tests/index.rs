@@ -51,6 +51,13 @@ fn a_store_gives_definitions_and_the_calls_between_them() {
     let module = show("clojure:shop.core").node;
     assert_eq!(module.loc.unwrap().file.as_str(), "src/shop/core.clj");
     assert!(module.members > Some(0));
+    let run = show("typescript:web.till/run");
+    let callers: Vec<String> = run.callers.iter().map(|n| n.id.to_string()).collect();
+    assert_eq!(
+        callers,
+        ["typescript:web.till"],
+        "called when the file loads"
+    );
     std::fs::remove_dir_all(dir).unwrap();
 }
 

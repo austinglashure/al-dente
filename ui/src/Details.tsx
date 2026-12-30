@@ -4,16 +4,19 @@
 import { ImpactList } from './ImpactList';
 import { isModule, moduleOf } from './model';
 import { Source } from './Source';
-import type { Impact, Neighbor, ShowResult } from './types';
+import { isTopLevel, whereabouts } from './whereabouts';
+import type { GNode, Impact, Neighbor, ShowResult } from './types';
 
 export interface Selected extends ShowResult {
   source: { text: string; first: number } | null;
 }
 
-/** Callers or callees of a node in `module`: those in the same module first,
- *  then the others, each with the name of its module. */
-function Links({ title, of, module, onSelect }: { title: string; of: Neighbor[]; module: string; onSelect: (id: string) => void }) {
-  const elsewhere = (n: Neighbor) => moduleOf(n.id) !== n.id && moduleOf(n.id) !== module;
+/** Callers or callees of `node`: those in the same module first, then the
+ *  others, each with the name of its module. */
+function Links({ title, of, node, onSelect }: { title: string; of: Neighbor[]; node: GNode; onSelect: (id: string) => void }) {
+  const elsewhere = (n: Neighbor) => moduleOf(n.id) !== moduleOf(node.id);
+  // A module's own callers and callees are all modules: nothing to tell apart.
+  const tag = (n: Neighbor) => (isModule(node) || !(elsewhere(n) || isTopLevel(n)) ? null : <span className="elsewhere">{whereabouts(n)}</span>);
   const rows = [...of.filter((n) => !elsewhere(n)), ...of.filter(elsewhere)];
   return (
     <section data-testid={title.toLowerCase()}>
@@ -26,7 +29,7 @@ function Links({ title, of, module, onSelect }: { title: string; of: Neighbor[];
             <button type="button" className="button" data-node-id={n.id} title={n.id} onClick={() => onSelect(n.id)}>
               {n.name}
             </button>
-            {elsewhere(n) && <span className="elsewhere">{moduleOf(n.id).slice(n.id.indexOf(':') + 1)}</span>}
+            {tag(n)}
           </li>
         ))}
       </ul>
@@ -111,8 +114,8 @@ export function Details(props: Props) {
       {node.signature && <pre>{node.signature}</pre>}
       {node.doc && <p className="doc">{node.doc}</p>}
       {source && <Source key={node.id} text={source.text} first={source.first} lang={node.lang} />}
-      <Links title="Callers" of={d.callers} module={moduleOf(node.id)} onSelect={onSelect} />
-      <Links title="Callees" of={d.callees} module={moduleOf(node.id)} onSelect={onSelect} />
+      <Links title="Callers" of={d.callers} node={node} onSelect={onSelect} />
+      <Links title="Callees" of={d.callees} node={node} onSelect={onSelect} />
     </div>
   );
 }

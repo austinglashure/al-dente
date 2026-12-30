@@ -3,6 +3,7 @@
 
 import { moduleOf } from './model';
 import type { Affected, Impact, Neighbor } from './types';
+import { isTopLevel, whereabouts } from './whereabouts';
 
 /** The calls that lead from something affected to the change, both included;
  *  empty if it is not affected.
@@ -24,14 +25,14 @@ export function chainTo(impact: Impact, id: string): Neighbor[] {
 const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
 const away = (steps: number) => (steps === 1 ? 'Calls it directly' : `${steps} steps away`);
 
-/** Functions to go to, each with its module. */
+/** Functions to go to, each with its module, and modules for their top-level code. */
 function Rows({ of, onSelect }: { of: Neighbor[]; onSelect: (id: string) => void }) {
   return of.map((n) => (
     <li key={n.id}>
       <button type="button" className="button" data-node-id={n.id} title={n.id} onClick={() => onSelect(n.id)}>
         {n.name}
       </button>
-      <span className="elsewhere">{moduleOf(n.id).slice(n.id.indexOf(':') + 1)}</span>
+      <span className="elsewhere">{whereabouts(n)}</span>
     </li>
   ));
 }
@@ -60,49 +61,59 @@ interface Props {
   onSelect: (id: string) => void;
 }
 
+/** How much is affected in all. */
+function total({ node, definitions, top_level, modules }: Impact): string {
+  const functions = count(definitions, 'function');
+  const code = `top-level code of ${count(top_level, 'module')}`;
+  const change = `could be affected by a change to ${node.name}`;
+  if (top_level === 0) return `${functions} in ${count(modules, 'module')} ${change}.`;
+  if (definitions === 0) return `The ${code} ${change}.`;
+  return `${functions} and the ${code} ${change}${modules > 1 ? `, across ${modules} modules` : ''}.`;
+}
+
 /** What a change could affect; or, for something else that is selected, how
  *  the change could reach it.
  *  Example: `<ImpactList impact={impact} selected="go:main/openPlace" onSelect={select} />`. */
 export function ImpactList({ impact, selected, onSelect }: Props) {
-  const { node, affected, definitions, modules, truncated } = impact;
-  const chain = selected === null ? [] : chainTo(impact, selected);
-  const steps = affected.find((a) => a.id === selected)?.steps;
-  const inModule = affected.filter((a) => moduleOf(a.id) === selected);
+  const { node, affected, truncated } = impact;
   const body = () => {
     if (selected === null || selected === node.id) {
-      if (definitions === 0) return <p>No callers recorded.</p>;
+      if (affected.length === 0) return <p>No callers recorded.</p>;
       return (
         <>
           <p>
-            {count(definitions, 'function')} in {count(modules, 'module')} could be affected by a change to {node.name}.{truncated && ` The nearest ${affected.length} are listed.`}
+            {total(impact)}
+            {truncated && ` The nearest ${affected.length} are listed.`}
           </p>
           <ByDistance of={affected} onSelect={onSelect} />
         </>
       );
     }
-    if (steps !== undefined) {
-      return (
-        <>
-          <p>
-            Could be affected by a change to {node.name}, {steps === 1 ? 'which it calls' : `${steps} steps away`}:
-          </p>
-          <ul className="chain">
-            <Rows of={chain} onSelect={onSelect} />
-          </ul>
-        </>
-      );
-    }
-    if (inModule.length > 0) {
-      return (
-        <>
-          <p>
-            {count(inModule.length, 'function')} here could be affected by a change to {node.name}.
-          </p>
-          <ByDistance of={inModule} onSelect={onSelect} />
-        </>
-      );
-    }
-    return <p>{moduleOf(selected) === node.id ? `This is part of ${node.name}.` : `No recorded calls lead from here to ${node.name}.`}</p>;
+    const self = affected.find((a) => a.id === selected);
+    const inside = affected.filter((a) => a !== self && moduleOf(a.id) === selected);
+    if (!self && inside.length === 0) return <p>{moduleOf(selected) === node.id ? `This is part of ${node.name}.` : `No recorded calls lead from here to ${node.name}.`}</p>;
+    return (
+      <>
+        {self && (
+          <>
+            <p>
+              {isTopLevel(self) ? 'Its top-level code could' : 'Could'} be affected by a change to {node.name}, {self.steps === 1 ? 'which it calls' : `${self.steps} steps away`}:
+            </p>
+            <ul className="chain">
+              <Rows of={chainTo(impact, selected)} onSelect={onSelect} />
+            </ul>
+          </>
+        )}
+        {inside.length > 0 && (
+          <>
+            <p>
+              {count(inside.length, 'function')} here could be affected by a change to {node.name}.
+            </p>
+            <ByDistance of={inside} onSelect={onSelect} />
+          </>
+        )}
+      </>
+    );
   };
   return (
     <div className="impact" data-testid="impact">

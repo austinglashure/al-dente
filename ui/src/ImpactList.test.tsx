@@ -10,6 +10,7 @@ const impact: Impact = {
   node: request,
   affected: [row('go:api/getPlace', 1, 'go:api/request'), row('go:main/openPlace', 2, 'go:api/getPlace'), row('go:main/onClick', 3, 'go:main/openPlace')],
   definitions: 3,
+  top_level: 0,
   modules: 2,
   truncated: false,
 };
@@ -43,4 +44,24 @@ test('one that is not affected says so carefully', () => {
 
 test('a module lists which of its functions are affected', () => {
   expect([...show(impact, 'go:main').querySelectorAll('li button')].map((b) => b.textContent)).toEqual(['openPlace', 'onClick']);
+});
+
+/** `go:main` makes a call outside any function. */
+const loading: Impact = { ...impact, affected: [{ id: 'go:main', name: 'main', steps: 1, via: 'go:api/request' }, ...impact.affected], top_level: 1 };
+
+test('code outside functions is counted and named as what it is', () => {
+  const list = show(loading, null);
+  expect(list.textContent).toContain('3 functions and the top-level code of 1 module could be affected by a change to request, across 2 modules.');
+  cleanup();
+  expect(show({ ...loading, modules: 1 }, null).textContent).toContain('1 module could be affected by a change to request.');
+  expect(list.querySelector('.step-1 li')?.textContent).toBe('maintop-level code');
+  cleanup();
+  const only = show({ ...loading, affected: loading.affected.slice(0, 1), definitions: 0, modules: 1 }, null);
+  expect(only.textContent).toContain('The top-level code of 1 module could be affected by a change to request.');
+});
+
+test('a module whose own code is affected says why, and lists its functions too', () => {
+  const main = show(loading, 'go:main');
+  expect([...main.querySelectorAll('.chain button')].map((b) => b.textContent)).toEqual(['main', 'request']);
+  expect([...main.querySelectorAll('.step button')].map((b) => b.textContent)).toEqual(['openPlace', 'onClick']);
 });

@@ -20,7 +20,8 @@ pub struct Graph {
     nodes: Vec<Node>,
     /// The position of each node's module (its own for a module).
     module: Vec<usize>,
-    /// `(caller, callee, 1)` between definitions.
+    /// `(caller, callee, 1)` between definitions. A module is the caller of what
+    /// its code outside any definition calls.
     calls: Calls,
     /// `(caller, callee, pairs of definitions)` between different modules.
     module_calls: Calls,
@@ -291,6 +292,7 @@ impl Graph {
             vec![start]
         };
         let mut seen = vec![false; self.nodes.len()];
+        seen[start] = true;
         for &i in &frontier {
             seen[i] = true;
         }
@@ -312,10 +314,12 @@ impl Graph {
             frontier = next;
         }
         found.sort_unstable();
+        let top_level = found.iter().filter(|f| self.module[f.1] == f.1).count();
         let modules: BTreeSet<usize> = found.iter().map(|&(_, i, _)| self.module[i]).collect();
         Some(ImpactResult {
             node: self.nodes[start].clone(),
-            definitions: found.len(),
+            definitions: found.len() - top_level,
+            top_level,
             modules: modules.len(),
             truncated: found.len() > limit,
             affected: found
@@ -507,6 +511,38 @@ mod tests {
         assert_eq!(found(&g.impact(&id("go:a"), 10).unwrap()), []);
         assert_eq!(g.impact(&id("go:b"), 10).unwrap().definitions, 2);
         assert_eq!(g.impact(&id("go:z/z"), 10), None);
+    }
+
+    /// Code outside any function runs when its file loads; the module makes those calls.
+    #[test]
+    fn a_module_can_be_the_caller() {
+        let g = graph(
+            &["ts:a/f", "ts:a/g", "ts:b/h", "ts:c/k"],
+            &[
+                ("ts:a", "ts:a/f"),
+                ("ts:b", "ts:a/f"),
+                ("ts:a/g", "ts:a/f"),
+                ("ts:c/k", "ts:b/h"),
+            ],
+        );
+        assert_eq!(
+            names(&g.show(&id("ts:a/f")).unwrap().callers),
+            ["a", "g", "b"]
+        );
+        let lines = shape(&g.modules(300)).1;
+        assert_eq!(lines[0], ("ts:b".into(), "ts:a".into(), 1));
+
+        let f = g.impact(&id("ts:a/f"), 10).unwrap();
+        assert_eq!(
+            names_of(&f),
+            ["a", "g", "b"],
+            "and not k, which calls b's h"
+        );
+        assert_eq!((f.definitions, f.top_level, f.modules), (1, 2, 2));
+        // The changed module is not affected by itself.
+        let a = g.impact(&id("ts:a"), 10).unwrap();
+        assert_eq!(names_of(&a), ["b"]);
+        assert_eq!((a.definitions, a.top_level, a.modules), (0, 1, 1));
     }
 
     #[test]

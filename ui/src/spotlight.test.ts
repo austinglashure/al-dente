@@ -5,7 +5,7 @@ import type { Affected, GNode, Impact } from './types';
 
 const node = (id: string): GNode => ({ id, kind: id.includes('/') ? 'definition' : 'module', name: id, lang: 'go' });
 const row = (id: string, steps: number, via: string): Affected => ({ id, name: id, steps, via });
-const impact = (id: string, affected: Affected[]): Impact => ({ node: node(id), affected, definitions: affected.length, modules: 1, truncated: false });
+const impact = (id: string, affected: Affected[]): Impact => ({ node: node(id), affected, definitions: affected.length, top_level: 0, modules: 1, truncated: false });
 
 /** `go:a` is opened in place; `go:b`, `go:c` and `go:d` are not. */
 function map() {
@@ -31,6 +31,10 @@ test('impact is shaded by distance, a closed module by what is nearest in it', (
   expect([...(light?.lit ?? [])].sort()).toEqual(['go:a/f', 'go:a/g', 'go:b', 'go:c']);
   // The lines it spread along, not every call between what is lit.
   expect([...(light?.lines.keys() ?? [])].sort()).toEqual([g.edge('go:a/g', 'go:b'), g.edge('go:a/f', 'go:a/g'), g.edge('go:c', 'go:a/f')].sort());
+});
+
+test('a module opened in place stays lit when its own code is affected', () => {
+  expect(onImpact(map(), impact('go:b/x', [row('go:a', 1, 'go:b/x')]))?.lit.has('go:a')).toBe(true);
 });
 
 test('far away is the last shade, however far', () => {

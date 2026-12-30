@@ -109,7 +109,8 @@ pub struct ShowResult {
     pub callees: Vec<Neighbor>,
 }
 
-/// A definition that a change could affect.
+/// A definition that a change could affect; or a module, for its code outside
+/// any definition.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Affected {
     pub id: NodeId,
@@ -127,8 +128,11 @@ pub struct ImpactResult {
     pub node: Node,
     /// The nearest first, then by ID.
     pub affected: Vec<Affected>,
-    /// How many definitions there are in all, and in how many modules.
+    /// How many definitions there are in all.
     pub definitions: usize,
+    /// How many modules have affected code outside any definition.
+    pub top_level: usize,
+    /// How many modules all of these are in.
     pub modules: usize,
     /// Whether `affected` leaves out the furthest.
     pub truncated: bool,

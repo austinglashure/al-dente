@@ -19,6 +19,16 @@ test("a function's callers in its own module come first, the others say which mo
   ]);
 });
 
+test("a file that calls a function when it loads says so", () => {
+  const f = { id: 'go:api/f', kind: 'definition' as const, name: 'f', lang: 'go', module: 'api' };
+  const callers = [{ id: 'go:api', name: 'api' }, { id: 'go:api/g', name: 'g' }, { id: 'go:main', name: 'main' }];
+  expect(show(f, callers)).toEqual([
+    ['api', 'top-level code'],
+    ['g', undefined],
+    ['main', 'top-level code'],
+  ]);
+});
+
 test("a module's callers are modules, so there is nothing to tell apart", () => {
   const rows = show({ id: 'go:main', kind: 'module', name: 'main', lang: 'go' }, [{ id: 'go:cart', name: 'cart' }]);
   expect(rows).toEqual([['cart', undefined]]);

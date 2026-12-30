@@ -56,6 +56,8 @@ export function onImpact(g: CanvasGraph, impact: Impact | null): Spotlight | nul
   }
   // The nearest come first, so the first shade is the one to keep.
   for (const { id, steps, via } of impact.affected) {
+    // The code of a module opened in place, outside its functions, is shown by its ring.
+    if (g.getAttribute('rings').some((r) => r.id === id)) lit.add(id);
     const [from, to] = [shown(id), shown(via)];
     if (from === undefined) continue;
     const shade = STEPS[Math.min(steps, STEPS.length) - 1] ?? STEPS[0];
