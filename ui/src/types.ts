@@ -42,6 +42,8 @@ export interface ShowResult {
   node: GNode;
   callers: Neighbor[];
   callees: Neighbor[];
+  /** Modules: the functions called outside any function. */
+  top_level_callees: Neighbor[];
 }
 
 /** A function that a change could affect; or a module, for its code outside any function. */

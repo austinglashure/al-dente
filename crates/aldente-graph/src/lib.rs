@@ -276,12 +276,14 @@ impl Graph {
     }
 
     /// A node with its direct callers and callees: modules for a module,
-    /// definitions for a definition.
+    /// definitions for a definition. A module also has the definitions it
+    /// calls outside any definition.
     ///
     /// Example: `show(&"python:cart/checkout".parse()?)` has callee `Cart.add`.
     pub fn show(&self, id: &NodeId) -> Option<ShowResult> {
         let i = self.position(id)?;
-        let calls = if self.module[i] == i {
+        let is_module = self.module[i] == i;
+        let calls = if is_module {
             &self.module_calls
         } else {
             &self.calls
@@ -294,6 +296,11 @@ impl Graph {
             node: self.nodes[i].clone(),
             callers: calls.to(i).map(neighbor).collect(),
             callees: calls.from(i).map(neighbor).collect(),
+            top_level_callees: if is_module {
+                self.calls.from(i).map(neighbor).collect()
+            } else {
+                Vec::new()
+            },
         })
     }
 
@@ -547,6 +554,16 @@ mod tests {
             names(&g.show(&id("ts:a/f")).unwrap().callers),
             ["a", "g", "b"]
         );
+        // Next to the modules it calls, the module says what it calls itself.
+        let b = g.show(&id("ts:b")).unwrap();
+        assert_eq!(names(&b.callees), ["a"]);
+        assert_eq!(names(&b.top_level_callees), ["f"]);
+        let within = g.show(&id("ts:a")).unwrap();
+        assert_eq!(names(&within.top_level_callees), ["f"]);
+        let c = g.show(&id("ts:c")).unwrap();
+        assert_eq!(names(&c.top_level_callees), Vec::<&str>::new());
+        let k = g.show(&id("ts:c/k")).unwrap();
+        assert_eq!(names(&k.top_level_callees), Vec::<&str>::new());
         let lines = shape(&g.modules(300)).1;
         assert_eq!(lines[0], ("ts:b".into(), "ts:a".into(), 1));
 

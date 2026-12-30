@@ -23,6 +23,7 @@ test('the calls an opened file makes itself start at its circle', async ({ page 
   await expect(map).toHaveAttribute('data-ring-calls', '0');
 
   await page.getByTestId('callers').getByRole('button').click();
+  await expect(page.getByTestId('called-outside-any-function').getByRole('button')).toHaveText(['run']);
   await page.getByRole('button', { name: 'Open in place' }).click();
   await expect(map).toHaveAttribute('data-ring-calls', '1');
   await page.getByRole('searchbox').fill('');

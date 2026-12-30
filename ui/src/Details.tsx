@@ -11,15 +11,15 @@ export interface Selected extends ShowResult {
   source: { text: string; first: number } | null;
 }
 
-/** Callers or callees of `node`: those in the same module first, then the
+/** Things `node` calls or is called by: those in the same module first, then the
  *  others, each with the name of its module. */
 function Links({ title, of, node, onSelect }: { title: string; of: Neighbor[]; node: GNode; onSelect: (id: string) => void }) {
   const elsewhere = (n: Neighbor) => moduleOf(n.id) !== moduleOf(node.id);
-  // A module's own callers and callees are all modules: nothing to tell apart.
-  const tag = (n: Neighbor) => (isModule(node) || !(elsewhere(n) || isTopLevel(n)) ? null : <span className="elsewhere">{whereabouts(n)}</span>);
+  // Modules next to a module: nothing to tell apart.
+  const tag = (n: Neighbor) => ((isModule(node) && isTopLevel(n)) || !(elsewhere(n) || isTopLevel(n)) ? null : <span className="elsewhere">{whereabouts(n)}</span>);
   const rows = [...of.filter((n) => !elsewhere(n)), ...of.filter(elsewhere)];
   return (
-    <section data-testid={title.toLowerCase()}>
+    <section data-testid={title.toLowerCase().replaceAll(' ', '-')}>
       <h3>
         {title} ({of.length})
       </h3>
@@ -116,6 +116,7 @@ export function Details(props: Props) {
       {source && <Source key={node.id} text={source.text} first={source.first} lang={node.lang} />}
       <Links title="Callers" of={d.callers} node={node} onSelect={onSelect} />
       <Links title="Callees" of={d.callees} node={node} onSelect={onSelect} />
+      {d.top_level_callees.length > 0 && <Links title="Called outside any function" of={d.top_level_callees} node={node} onSelect={onSelect} />}
     </div>
   );
 }

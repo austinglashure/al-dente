@@ -5,7 +5,7 @@ import { Details, type Selected } from './Details';
 afterEach(cleanup);
 const near = (id: string) => ({ id, name: id.slice(id.indexOf('/') + 1) });
 const show = (node: Selected['node'], callers: Selected['callers']) => {
-  render(<Details d={{ node, callers, callees: [], source: null }} openModule={null} inPlace={false} onMap={false} focused={false} impact={null} onFocus={() => undefined} onImpact={() => undefined} onSelect={() => undefined} onOpen={() => undefined} onPlace={() => undefined} />);
+  render(<Details d={{ node, callers, callees: [], top_level_callees: [], source: null }} openModule={null} inPlace={false} onMap={false} focused={false} impact={null} onFocus={() => undefined} onImpact={() => undefined} onSelect={() => undefined} onOpen={() => undefined} onPlace={() => undefined} />);
   return [...screen.getByTestId('callers').querySelectorAll('li')].map((li) => [li.querySelector('button')?.textContent, li.querySelector('.elsewhere')?.textContent]);
 };
 
@@ -34,8 +34,25 @@ test("a module's callers are modules, so there is nothing to tell apart", () => 
   expect(rows).toEqual([['cart', undefined]]);
 });
 
+test('a file lists the functions it calls outside any function, its own first', () => {
+  const main = { id: 'typescript:main', kind: 'module' as const, name: 'main', lang: 'typescript' };
+  const panel = (top_level_callees: Selected['callees']) =>
+    render(<Details d={{ node: main, callers: [], callees: [{ id: 'typescript:api', name: 'api' }], top_level_callees, source: null }} openModule={null} inPlace={false} onMap={false} focused={false} impact={null} onFocus={() => undefined} onImpact={() => undefined} onSelect={() => undefined} onOpen={() => undefined} onPlace={() => undefined} />);
+  panel([near('typescript:api/load'), near('typescript:main/refresh')]);
+  const list = screen.getByTestId('called-outside-any-function');
+  expect(list.querySelector('h3')?.textContent).toBe('Called outside any function (2)');
+  expect([...list.querySelectorAll('li')].map((li) => [li.querySelector('button')?.textContent, li.querySelector('.elsewhere')?.textContent])).toEqual([
+    ['refresh', undefined],
+    ['load', 'api'],
+  ]);
+  cleanup();
+  // Most files make no such calls, and functions never do.
+  panel([]);
+  expect(screen.queryByTestId('called-outside-any-function')).toBeNull();
+});
+
 const text = (node: Selected['node']) => {
-  render(<Details d={{ node, callers: [], callees: [], source: null }} openModule={null} inPlace={false} onMap={false} focused={false} impact={null} onFocus={() => undefined} onImpact={() => undefined} onSelect={() => undefined} onOpen={() => undefined} onPlace={() => undefined} />);
+  render(<Details d={{ node, callers: [], callees: [], top_level_callees: [], source: null }} openModule={null} inPlace={false} onMap={false} focused={false} impact={null} onFocus={() => undefined} onImpact={() => undefined} onSelect={() => undefined} onOpen={() => undefined} onPlace={() => undefined} />);
   const said = [...screen.getByTestId('details').querySelectorAll('h2, p')].map((e) => e.textContent);
   cleanup();
   return said;
@@ -53,7 +70,7 @@ test('a function has its name and where it is', () => {
 
 const buttons = (node: Selected['node'], where: { openModule?: string; inPlace?: boolean; onMap?: boolean; focused?: boolean }, callees: Selected['callees'] = []) => {
   const at = { openModule: null, inPlace: false, onMap: false, focused: false, impact: null, onFocus: () => undefined, onImpact: () => undefined, ...where };
-  render(<Details d={{ node, callers: [], callees, source: null }} {...at} onSelect={() => undefined} onOpen={() => undefined} onPlace={() => undefined} />);
+  render(<Details d={{ node, callers: [], callees, top_level_callees: [], source: null }} {...at} onSelect={() => undefined} onOpen={() => undefined} onPlace={() => undefined} />);
   const names = screen.queryAllByRole('button').map((b) => b.textContent);
   cleanup();
   return names;

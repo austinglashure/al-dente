@@ -107,6 +107,8 @@ pub struct ShowResult {
     pub node: Node,
     pub callers: Vec<Neighbor>,
     pub callees: Vec<Neighbor>,
+    /// For a module, the definitions it calls outside any definition; else empty.
+    pub top_level_callees: Vec<Neighbor>,
 }
 
 /// A definition that a change could affect; or a module, for its code outside

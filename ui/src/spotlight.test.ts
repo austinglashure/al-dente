@@ -60,7 +60,7 @@ test('nothing fades when nothing is lit', () => {
 });
 
 test('focus tells callers and callees apart', () => {
-  const light = onReach(map(), { node: node('go:a/g'), callers: [], callees: [] });
+  const light = onReach(map(), { node: node('go:a/g'), callers: [], callees: [], top_level_callees: [] });
   expect([...(light?.lit ?? [])].sort()).toEqual(['go:a/f', 'go:a/g', 'go:b']);
   expect(light?.halos.get('go:a/f')).not.toEqual(light?.halos.get('go:b'));
 });

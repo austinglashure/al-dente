@@ -5,7 +5,7 @@ import { reach } from './reach';
 import type { GNode, ShowResult } from './types';
 
 const node = (id: string): GNode => ({ id, kind: id.includes('/') ? 'definition' : 'module', name: id, lang: 'go' });
-const shown = (id: string, callers: string[] = [], callees: string[] = []): ShowResult => ({ node: node(id), callers: callers.map(node), callees: callees.map(node) });
+const shown = (id: string, callers: string[] = [], callees: string[] = []): ShowResult => ({ node: node(id), callers: callers.map(node), callees: callees.map(node), top_level_callees: [] });
 
 /** `go:a` is opened in place; `go:b`, `go:c` and `go:d` are not. */
 function map() {

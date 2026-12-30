@@ -58,6 +58,9 @@ fn a_store_gives_definitions_and_the_calls_between_them() {
         ["typescript:web.till"],
         "called when the file loads"
     );
+    let outside = show("typescript:web.till").top_level_callees;
+    assert_eq!(outside.len(), 1);
+    assert_eq!(outside[0].id.to_string(), "typescript:web.till/run");
     std::fs::remove_dir_all(dir).unwrap();
 }
 
