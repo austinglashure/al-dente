@@ -10,11 +10,12 @@ import { layout } from './layout';
 import { fill, markFor, moduleOf, newGraph, type Positions } from './model';
 import { FolderRows, NodeRow, type Outline } from './NodeList';
 import { Border, usePanels } from './panels';
+import { reach } from './reach';
 import { startingAt, withRings, type Scene } from './scene';
 import { foldersOf, tree } from './tree';
-import type { GNode, Payload } from './types';
+import type { GNode, Payload, ShowResult } from './types';
 import { boxOf } from './unpack';
-import { openIn, placeIn, selectIn, useViewHistory, type View } from './viewHistory';
+import { focusIn, openIn, placeIn, selectIn, useViewHistory, type View } from './viewHistory';
 
 /** Search results are already where the reader is looking. */
 const ignore = () => undefined;
@@ -30,6 +31,7 @@ export function App() {
   /** The modules opened in place on the map. */
   const [unpacked, setUnpacked] = useState<string[]>([]);
   const [selected, setSelected] = useState<Selected | null>(null);
+  const [focus, setFocus] = useState<ShowResult | null>(null);
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<GNode[] | null>(null);
   /** The modules in the tree on the left. */
@@ -41,7 +43,7 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const fail = useCallback((e: unknown) => setError(e instanceof Error ? e.message : String(e)), []);
   // Answers can arrive out of order; only the latest request of a kind counts.
-  const latest = useRef({ canvas: 0, details: 0, search: 0 });
+  const latest = useRef({ canvas: 0, details: 0, focus: 0, search: 0 });
 
   /** The canvas asked for last; undefined if there was none or it failed. */
   const asked = useRef<string | undefined>(undefined);
@@ -126,6 +128,19 @@ export function App() {
     [api, fail],
   );
 
+  const showFocus = useCallback(
+    async (id: string | null) => {
+      const turn = ++latest.current.focus;
+      try {
+        const d = id === null ? null : await api.node(id);
+        if (turn === latest.current.focus) setFocus(d);
+      } catch (e) {
+        if (turn === latest.current.focus) fail(e);
+      }
+    },
+    [api, fail],
+  );
+
   /** Lists a module's functions under it in the tree. */
   const openModule = useCallback(
     async (id: string) => {
@@ -164,13 +179,15 @@ export function App() {
       else if (inside !== null && inside !== view.selected) void openModule(inside);
       void showCanvas(view);
       void showDetails(view.selected);
+      void showFocus(view.focus);
     },
-    [api, fail, openModule, showCanvas, showDetails],
+    [api, fail, openModule, showCanvas, showDetails, showFocus],
   );
   const { go, undo, redo, canUndo, canRedo, moved } = useViewHistory(show);
   const open = (id: string | null) => go((view) => openIn(view, id));
   const place = (id: string, opened: boolean) => go((view) => placeIn(view, id, opened));
-  const select = (id: string) => go((view) => selectIn(view, id));
+  const focusOn = (id: string | null) => go((view) => focusIn(view, id));
+  const select = (id: string | null) => go((view) => selectIn(view, id));
 
   const search = (q: string) => {
     setQuery(q);
@@ -192,6 +209,11 @@ export function App() {
       return next;
     });
   const toggleModule = (id: string) => (opened.has(id) ? toggle(id) : void openModule(id));
+  // `version` stands for what is in `graph`, which changes in place.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const near = useMemo(() => reach(graph, selected), [graph, version, selected]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const inFocus = useMemo(() => reach(graph, focus), [graph, version, focus]);
   const root = useMemo(() => tree(modules.nodes), [modules]);
   const actions = { selected: selected?.node.id ?? null, onSelect: select, onOpen: (n: GNode) => open(moduleOf(n.id)) };
   const what = module === null ? 'modules' : 'functions';
@@ -226,6 +248,11 @@ export function App() {
             All modules
           </button>
           {module !== null && <span data-testid="open-module"> › {module.slice(module.indexOf(':') + 1)}</span>}
+          {focus && (
+            <button type="button" className="button" onClick={() => focusOn(null)}>
+              Stop focusing on {focus.node.name}
+            </button>
+          )}
           {shown.truncated && <span className="muted"> Showing the {module === null ? modules.nodes.length : graph.order} busiest {what}; search finds the rest.</span>}
           {error && (
             <span className="error" role="alert">
@@ -233,7 +260,11 @@ export function App() {
             </span>
           )}
         </nav>
-        <GraphView graph={graph} version={version} marked={markFor(graph, selected?.node.id ?? null)} onSelect={select} onOpen={(id) => open(moduleOf(id))} />
+        <GraphView graph={graph} version={version} marked={markFor(graph, selected?.node.id ?? null)}
+          near={near}
+          // With nothing of it on the canvas, all would fade.
+          focus={inFocus.self.size > 0 ? inFocus : null}
+          onSelect={select} onOpen={(id) => open(moduleOf(id))} />
       </main>
       <aside className="right">
         {selected ? (
@@ -245,6 +276,8 @@ export function App() {
             onSelect={select}
             onOpen={open}
             onPlace={place}
+            focused={focus?.node.id === selected.node.id}
+            onFocus={focusOn}
           />
         ) : (
           <p className="muted">Click a module or function to see its callers, callees and source. Double-click it to see its module on the map.</p>

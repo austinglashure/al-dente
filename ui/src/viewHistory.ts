@@ -10,6 +10,8 @@ export interface View {
   selected: string | null;
   /** The modules opened in place on the map, the first opened first. */
   unpacked: string[];
+  /** What is in focus while the rest fades. */
+  focus: string | null;
 }
 
 /** A view and its position in the browser's history. */
@@ -18,21 +20,21 @@ export interface Step {
   at: number;
 }
 
-const START: Step = { view: { module: null, selected: null, unpacked: [] }, at: 0 };
+const START: Step = { view: { module: null, selected: null, unpacked: [], focus: null }, at: 0 };
 /** Where the newest step's position is kept: the browser does not tell. */
 const LAST_KEY = 'aldente-last-step';
 /** How long to ignore undo while the browser is still doing the previous one,
  *  so that holding the key cannot run past the first view and off the page. */
 const BUSY_MS = 300;
 
-/** Selects a node and leaves the map as it is.
- *  Example: `selectIn({ module: null, selected: null, unpacked: [] }, 'go:main/run')` stays on the map of all modules. */
-export function selectIn(view: View, id: string): View {
+/** Selects a node, or nothing, and leaves the map as it is.
+ *  Example: `selectIn(view, 'go:main/run')` stays on the map of all modules. */
+export function selectIn(view: View, id: string | null): View {
   return { ...view, selected: id };
 }
 
 /** Opens a module, or the map for null, and keeps the selection.
- *  Example: `openIn({ module: null, selected: 'go:main', unpacked: [] }, 'go:main')`. */
+ *  Example: `openIn(view, 'go:main')`. */
 export function openIn(view: View, module: string | null): View {
   return { ...view, module };
 }
@@ -45,15 +47,21 @@ export function placeIn(view: View, id: string, open: boolean): View {
   return { ...view, module: null, unpacked: open ? [...others, id] : others };
 }
 
+/** Focuses on a node, or on nothing.
+ *  Example: `focusIn(view, 'go:main/run')`. */
+export function focusIn(view: View, focus: string | null): View {
+  return { ...view, focus };
+}
+
 /** Reads a step back from a browser history entry; null if it is not one of ours.
  *  Example: `stepOf(null)` is `null`. */
 export function stepOf(state: unknown): Step | null {
   const { view, at } = (state ?? {}) as Partial<Step>;
   const id = (v: unknown) => v === null || typeof v === 'string';
-  return typeof at === 'number' && view && id(view.module) && id(view.selected) && Array.isArray(view.unpacked) && view.unpacked.every((u) => typeof u === 'string') ? { view, at } : null;
+  return typeof at === 'number' && view && id(view.module) && id(view.selected) && id(view.focus) && Array.isArray(view.unpacked) && view.unpacked.every((u) => typeof u === 'string') ? { view, at } : null;
 }
 
-const same = (a: View, b: View) => a.module === b.module && a.selected === b.selected && a.unpacked.join('\n') === b.unpacked.join('\n');
+const same = (a: View, b: View) => a.module === b.module && a.selected === b.selected && a.focus === b.focus && a.unpacked.join('\n') === b.unpacked.join('\n');
 
 /** Keeps the views in the browser's history and calls `show` for each one to
  *  display, the first included. After a reload it continues where it was.

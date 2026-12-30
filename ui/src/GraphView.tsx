@@ -6,28 +6,41 @@ import Sigma from 'sigma';
 import { drawLabelWithHalo } from './labelHalo';
 import { LabelRoom } from './labelRoom';
 import { moduleOf, type CanvasGraph, type EdgeAttrs, type NodeAttrs } from './model';
-import { drawRings } from './rings';
+import { includes, type Reach } from './reach';
+import { CALLEE, CALLER, drawHalos, drawRings } from './under';
 import { zoomSizeRatio } from './zoomScale';
 
-interface Props {
+interface Look {
+  /** The node or ring that stands out. */
+  marked: string | null;
+  /** What is highlighted around it. */
+  near: Reach;
+  /** What stays when the rest fades; null if nothing fades. */
+  focus: Reach | null;
+}
+
+interface Props extends Look {
   graph: CanvasGraph;
   /** Changes whenever the graph does; a redraw follows. */
   version: number;
-  /** The node or ring that stands out, a node with its calls. */
-  marked: string | null;
-  onSelect: (id: string) => void;
+  /** Null for a click on nothing. */
+  onSelect: (id: string | null) => void;
   onOpen: (id: string) => void;
 }
 
-/** Draws `graph`: click selects, double-click opens, and the marked
- *  node's calls stand out.
- *  Example: `<GraphView graph={g} version={1} marked={null} onSelect={…} onOpen={…} />`. */
-export function GraphView({ graph, version, marked, onSelect, onOpen }: Props) {
+const FADED_NODE = '#e4e4e4';
+const FADED_LINE = '#f2f2f2';
+const LINES = { in: CALLER, out: CALLEE, within: CALLEE };
+
+/** Draws `graph`: click selects, double-click opens. Callers and callees of
+ *  what is marked are highlighted, and what is out of focus fades.
+ *  Example: `<GraphView graph={g} version={1} marked={null} near={reach(g, null)} focus={null} onSelect={…} onOpen={…} />`. */
+export function GraphView({ graph, version, marked, near, focus, onSelect, onOpen }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const sigma = useRef<Sigma<NodeAttrs, EdgeAttrs> | null>(null);
-  const now = useRef({ marked, onSelect, onOpen });
+  const now = useRef({ marked, near, focus, onSelect, onOpen });
   useLayoutEffect(() => {
-    now.current = { marked, onSelect, onOpen };
+    now.current = { marked, near, focus, onSelect, onOpen };
   });
 
   useEffect(() => {
@@ -37,6 +50,7 @@ export function GraphView({ graph, version, marked, onSelect, onOpen }: Props) {
       allowInvalidContainer: true,
       defaultEdgeType: 'arrow',
       labelRenderedSizeThreshold: 4,
+      zIndex: true,
       zoomToSizeRatioFunction: zoomSizeRatio,
       // A name that would cover another shows up when zoomed in.
       defaultDrawNodeLabel: (context, data, settings) => {
@@ -44,19 +58,30 @@ export function GraphView({ graph, version, marked, onSelect, onOpen }: Props) {
         const width = context.measureText(data.label ?? '').width;
         if (room.take(data.x + data.size + 3, data.y - settings.labelSize / 2, width, settings.labelSize)) drawLabelWithHalo(context, data, settings);
       },
-      // Functions opened in place are there to be read; Sigma would hide most names.
-      nodeReducer: (id, a) => ({ ...a, highlighted: id === now.current.marked, forceLabel: id !== moduleOf(id) && graph.getAttribute('rings').length > 0 }),
+      nodeReducer: (id, a) => {
+        const look = now.current;
+        if (isFaded(look, id)) return { ...a, color: FADED_NODE, label: '', zIndex: 0 };
+        // Functions opened in place are there to be read; Sigma would hide most names.
+        const inPlace = id !== moduleOf(id) && graph.getAttribute('rings').length > 0;
+        return { ...a, highlighted: id === look.marked, forceLabel: inPlace || includes(look.near, id) || look.focus !== null, zIndex: 1 };
+      },
       edgeReducer: (key, a) => {
-        const at = now.current.marked;
-        return at !== null && graph.extremities(key).includes(at) ? { ...a, color: '#08519c', zIndex: 1 } : a;
+        const { near, focus } = now.current;
+        const way = near.lines.get(key);
+        if (way) return { ...a, color: LINES[way], zIndex: 2 };
+        return focus && !focus.lines.has(key) ? { ...a, color: FADED_LINE, zIndex: 0 } : { ...a, zIndex: 1 };
       },
     });
-    const under = s.createCanvas('rings', { beforeLayer: 'edges' });
+    const rings = s.createCanvas('rings', { beforeLayer: 'edges' });
+    const halos = s.createCanvas('halos', { beforeLayer: 'nodes' });
     s.on('beforeRender', () => {
       room.clear();
-      drawRings(s, graph, under, now.current.marked);
+      const look = now.current;
+      drawRings(s, graph, rings, look.marked, (id) => isFaded(look, id));
+      drawHalos(s, graph, halos, look.near);
     });
     s.on('clickNode', ({ node }) => now.current.onSelect(node));
+    s.on('clickStage', () => now.current.onSelect(null));
     s.on('doubleClickNode', (e) => {
       e.preventSigmaDefault();
       now.current.onOpen(e.node);
@@ -75,11 +100,26 @@ export function GraphView({ graph, version, marked, onSelect, onOpen }: Props) {
   useEffect(() => {
     sigma.current?.setCustomBBox(graph.getAttribute('frame'));
     sigma.current?.refresh();
-  }, [graph, version, marked]);
+  }, [graph, version, marked, near, focus]);
 
-  const opened = graph
-    .getAttribute('rings')
-    .map((r) => r.id)
-    .join(' ');
-  return <div ref={container} className="canvas" data-testid="canvas" data-nodes={graph.order} data-edges={graph.size} data-marked={marked ?? undefined} data-opened={opened || undefined} />;
+  const list = (ids: Iterable<string>) => [...ids].join(' ') || undefined;
+  return (
+    <div
+      ref={container}
+      className="canvas"
+      data-testid="canvas"
+      data-nodes={graph.order}
+      data-edges={graph.size}
+      data-marked={marked ?? undefined}
+      data-opened={list(graph.getAttribute('rings').map((r) => r.id))}
+      data-callers={list(near.callers)}
+      data-callees={list(near.callees)}
+      data-faded={graph.filterNodes((id) => isFaded({ marked, near, focus }, id)).length}
+    />
+  );
+}
+
+/** Whether something is out of focus and not highlighted either. */
+function isFaded({ near, focus }: Look, id: string): boolean {
+  return focus !== null && !includes(focus, id) && !includes(near, id);
 }

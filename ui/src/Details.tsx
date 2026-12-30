@@ -41,19 +41,23 @@ interface Props {
   inPlace: boolean;
   /** Whether this is on the map itself, not only its module. */
   onMap: boolean;
+  /** Whether this is what is in focus. */
+  focused: boolean;
   onSelect: (id: string) => void;
   onOpen: (module: string) => void;
   onPlace: (module: string, open: boolean) => void;
+  onFocus: (id: string | null) => void;
 }
 
 /** What can be done with a module or function on the map. */
-function Actions({ d, openModule, inPlace, onMap, onOpen, onPlace }: Props) {
+function Actions({ d, openModule, inPlace, onMap, focused, onOpen, onPlace, onFocus }: Props) {
   const { node } = d;
   const module = moduleOf(node.id);
-  if (isModule(node) && !node.members) return null;
-  const canOpen = openModule !== module && (isModule(node) || !onMap);
-  const canPlace = isModule(node) || inPlace;
-  if (!canOpen && !canPlace) return null;
+  const hasFunctions = !isModule(node) || Boolean(node.members);
+  const canOpen = hasFunctions && openModule !== module && (isModule(node) || !onMap);
+  const canPlace = hasFunctions && (isModule(node) || inPlace);
+  const canFocus = focused || d.callers.length + d.callees.length > 0;
+  if (!canOpen && !canPlace && !canFocus) return null;
   return (
     <div className="actions">
       {canOpen && (
@@ -66,12 +70,17 @@ function Actions({ d, openModule, inPlace, onMap, onOpen, onPlace }: Props) {
           {inPlace ? 'Close in place' : 'Open in place'}
         </button>
       )}
+      {canFocus && (
+        <button type="button" className="button" title="Fade everything but this, its callers and its callees" onClick={() => onFocus(focused ? null : node.id)}>
+          {focused ? 'Stop focusing' : 'Focus'}
+        </button>
+      )}
     </div>
   );
 }
 
 /** The right panel.
- *  Example: `<Details d={selected} openModule={null} inPlace={false} onMap onSelect={select} onOpen={open} onPlace={place} />`. */
+ *  Example: `<Details d={selected} openModule={null} inPlace={false} onMap focused={false} onSelect={select} onOpen={open} onPlace={place} onFocus={focusOn} />`. */
 export function Details(props: Props) {
   const { d, onSelect } = props;
   const { node, source } = d;

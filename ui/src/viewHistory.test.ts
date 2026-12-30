@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
-import { openIn, placeIn, selectIn, stepOf } from './viewHistory';
+import { focusIn, openIn, placeIn, selectIn, stepOf } from './viewHistory';
 
-const map = { module: null, selected: null, unpacked: [] };
+const map = { module: null, selected: null, unpacked: [], focus: null };
 
 test('selecting leaves the map as it is', () => {
   expect(selectIn(map, 'go:main/run')).toEqual({ ...map, selected: 'go:main/run' });
@@ -14,9 +14,9 @@ test('opening a module keeps the selection', () => {
 });
 
 test('only steps we wrote are read back from the browser', () => {
-  const step = { view: { module: 'go:main', selected: null, unpacked: ['go:util'] }, at: 3 };
+  const step = { view: { module: 'go:main', selected: null, unpacked: ['go:util'], focus: 'go:main' }, at: 3 };
   expect(stepOf(step)).toEqual(step);
-  for (const other of [null, undefined, 'x', {}, { view: map }, { view: { module: 1, selected: null }, at: 0 }, { view: null, at: 0 }, { view: { ...map, unpacked: [1] }, at: 0 }]) {
+  for (const other of [null, undefined, 'x', {}, { view: map }, { view: { module: 1, selected: null }, at: 0 }, { view: null, at: 0 }, { view: { ...map, unpacked: [1] }, at: 0 }, { view: { ...map, focus: 1 }, at: 0 }]) {
     expect(stepOf(other)).toBeNull();
   }
 });
@@ -30,4 +30,12 @@ test('modules are opened and closed in place on the map, in the order they were 
   expect(placeIn(two, 'go:main', false).unpacked).toEqual(['go:cart']);
   // Another way to look at the map does not close them.
   expect(openIn(openIn(two, 'go:main'), null)).toEqual(two);
+});
+
+test('focus stays on what it was put on until it is moved or stopped', () => {
+  const on = focusIn({ ...map, selected: 'go:main' }, 'go:main');
+  expect(on.focus).toBe('go:main');
+  expect(selectIn(on, 'go:util').focus).toBe('go:main');
+  expect(selectIn(on, null)).toEqual({ ...on, selected: null });
+  expect(focusIn(on, null)).toEqual({ ...map, selected: 'go:main' });
 });
