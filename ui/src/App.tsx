@@ -211,8 +211,6 @@ export function App() {
   const toggleModule = (id: string) => (opened.has(id) ? toggle(id) : void openModule(id));
   // `version` stands for what is in `graph`, which changes in place.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const near = useMemo(() => reach(graph, selected), [graph, version, selected]);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   const inFocus = useMemo(() => reach(graph, focus), [graph, version, focus]);
   const root = useMemo(() => tree(modules.nodes), [modules]);
   const actions = { selected: selected?.node.id ?? null, onSelect: select, onOpen: (n: GNode) => open(moduleOf(n.id)) };
@@ -261,7 +259,6 @@ export function App() {
           )}
         </nav>
         <GraphView graph={graph} version={version} marked={markFor(graph, selected?.node.id ?? null)}
-          near={near}
           // With nothing of it on the canvas, all would fade.
           focus={inFocus.self.size > 0 ? inFocus : null}
           onSelect={select} onOpen={(id) => open(moduleOf(id))} />

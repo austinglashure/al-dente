@@ -5,7 +5,7 @@ import type Sigma from 'sigma';
 import { moduleOf, type CanvasGraph, type EdgeAttrs, type NodeAttrs } from './model';
 import type { Reach } from './reach';
 
-/** Lines and halos of what calls the selection, and of what it calls. The
+/** Lines and halos of what calls the thing in focus, and of what it calls. The
  *  headings in the right panel have the same colours, in `styles.css`. */
 export const CALLER = '#d95f02';
 export const CALLEE = '#08519c';
@@ -53,11 +53,11 @@ export function drawRings(sigma: Canvas, graph: CanvasGraph, canvas: HTMLCanvasE
   }
 }
 
-/** Draws the halos of callers and callees.
- *  Example: `sigma.on('beforeRender', () => drawHalos(sigma, graph, canvas, near))`. */
-export function drawHalos(sigma: Canvas, graph: CanvasGraph, canvas: HTMLCanvasElement, near: Reach): void {
+/** Draws the halos of callers and callees of what is in focus, if anything is.
+ *  Example: `sigma.on('beforeRender', () => drawHalos(sigma, graph, canvas, focus))`. */
+export function drawHalos(sigma: Canvas, graph: CanvasGraph, canvas: HTMLCanvasElement, focus: Reach | null): void {
   const context = clean(sigma, canvas);
-  if (!context) return;
+  if (!context || !focus) return;
   // One that both calls and is called gets both halos, one around the other.
   const halo = (id: string, color: string, wider: number) => {
     const a = graph.getNodeAttributes(id);
@@ -65,6 +65,6 @@ export function drawHalos(sigma: Canvas, graph: CanvasGraph, canvas: HTMLCanvasE
     context.fillStyle = color;
     context.fill();
   };
-  for (const id of near.callers) halo(id, CALLER, near.callees.has(id) ? HALO : 0);
-  for (const id of near.callees) halo(id, CALLEE, 0);
+  for (const id of focus.callers) halo(id, CALLER, focus.callees.has(id) ? HALO : 0);
+  for (const id of focus.callees) halo(id, CALLEE, 0);
 }

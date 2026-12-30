@@ -45,8 +45,8 @@ li ul { padding-left: 14px; }
 .left .no-arrow > .button { margin-left: 15px; }
 .outline { padding-left: 34px; }
 /* The colours of their lines and halos on the map (`under.ts`). */
-[data-testid='callers'] h3::before, [data-testid='callees'] h3::before { content: '' / ''; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: #d95f02; }
-[data-testid='callees'] h3::before { background: #08519c; }
+.focused [data-testid='callers'] h3::before, .focused [data-testid='callees'] h3::before { content: '' / ''; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: #d95f02; }
+.focused [data-testid='callees'] h3::before { background: #08519c; }
 /* The module of a caller or callee that is not in the one shown. */
 .elsewhere { margin-left: 4px; padding: 0 6px; border-radius: 8px; background: #eee; color: #555; font-size: 0.8rem; overflow-wrap: anywhere; }
 .muted { color: #666; }

@@ -13,9 +13,7 @@ import { zoomSizeRatio } from './zoomScale';
 interface Look {
   /** The node or ring that stands out. */
   marked: string | null;
-  /** What is highlighted around it. */
-  near: Reach;
-  /** What stays when the rest fades; null if nothing fades. */
+  /** What stays, with callers and callees told apart, when the rest fades; null if nothing fades. */
   focus: Reach | null;
 }
 
@@ -30,17 +28,18 @@ interface Props extends Look {
 
 const FADED_NODE = '#e4e4e4';
 const FADED_LINE = '#f2f2f2';
+const MARKED_LINE = '#08519c';
 const LINES = { in: CALLER, out: CALLEE, within: CALLEE };
 
-/** Draws `graph`: click selects, double-click opens. Callers and callees of
- *  what is marked are highlighted, and what is out of focus fades.
- *  Example: `<GraphView graph={g} version={1} marked={null} near={reach(g, null)} focus={null} onSelect={…} onOpen={…} />`. */
-export function GraphView({ graph, version, marked, near, focus, onSelect, onOpen }: Props) {
+/** Draws `graph`: click selects, double-click opens. The lines of what is
+ *  marked are darker, and what is out of focus fades.
+ *  Example: `<GraphView graph={g} version={1} marked={null} focus={null} onSelect={…} onOpen={…} />`. */
+export function GraphView({ graph, version, marked, focus, onSelect, onOpen }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const sigma = useRef<Sigma<NodeAttrs, EdgeAttrs> | null>(null);
-  const now = useRef({ marked, near, focus, onSelect, onOpen });
+  const now = useRef({ marked, focus, onSelect, onOpen });
   useLayoutEffect(() => {
-    now.current = { marked, near, focus, onSelect, onOpen };
+    now.current = { marked, focus, onSelect, onOpen };
   });
 
   useEffect(() => {
@@ -63,13 +62,15 @@ export function GraphView({ graph, version, marked, near, focus, onSelect, onOpe
         if (isFaded(look, id)) return { ...a, color: FADED_NODE, label: '', zIndex: 0 };
         // Functions opened in place are there to be read; Sigma would hide most names.
         const inPlace = id !== moduleOf(id) && graph.getAttribute('rings').length > 0;
-        return { ...a, highlighted: id === look.marked, forceLabel: inPlace || includes(look.near, id) || look.focus !== null, zIndex: 1 };
+        return { ...a, highlighted: id === look.marked, forceLabel: inPlace || look.focus !== null, zIndex: 1 };
       },
       edgeReducer: (key, a) => {
-        const { near, focus } = now.current;
-        const way = near.lines.get(key);
-        if (way) return { ...a, color: LINES[way], zIndex: 2 };
-        return focus && !focus.lines.has(key) ? { ...a, color: FADED_LINE, zIndex: 0 } : { ...a, zIndex: 1 };
+        const { marked, focus } = now.current;
+        if (focus) {
+          const way = focus.lines.get(key);
+          return way ? { ...a, color: LINES[way], zIndex: 1 } : { ...a, color: FADED_LINE, zIndex: 0 };
+        }
+        return marked !== null && graph.extremities(key).includes(marked) ? { ...a, color: MARKED_LINE, zIndex: 1 } : { ...a, zIndex: 0 };
       },
     });
     const rings = s.createCanvas('rings', { beforeLayer: 'edges' });
@@ -78,7 +79,7 @@ export function GraphView({ graph, version, marked, near, focus, onSelect, onOpe
       room.clear();
       const look = now.current;
       drawRings(s, graph, rings, look.marked, (id) => isFaded(look, id));
-      drawHalos(s, graph, halos, look.near);
+      drawHalos(s, graph, halos, look.focus);
     });
     s.on('clickNode', ({ node }) => now.current.onSelect(node));
     s.on('clickStage', () => now.current.onSelect(null));
@@ -100,7 +101,7 @@ export function GraphView({ graph, version, marked, near, focus, onSelect, onOpe
   useEffect(() => {
     sigma.current?.setCustomBBox(graph.getAttribute('frame'));
     sigma.current?.refresh();
-  }, [graph, version, marked, near, focus]);
+  }, [graph, version, marked, focus]);
 
   const list = (ids: Iterable<string>) => [...ids].join(' ') || undefined;
   return (
@@ -112,14 +113,14 @@ export function GraphView({ graph, version, marked, near, focus, onSelect, onOpe
       data-edges={graph.size}
       data-marked={marked ?? undefined}
       data-opened={list(graph.getAttribute('rings').map((r) => r.id))}
-      data-callers={list(near.callers)}
-      data-callees={list(near.callees)}
-      data-faded={graph.filterNodes((id) => isFaded({ marked, near, focus }, id)).length}
+      data-callers={list(focus?.callers ?? [])}
+      data-callees={list(focus?.callees ?? [])}
+      data-faded={graph.filterNodes((id) => isFaded({ marked, focus }, id)).length}
     />
   );
 }
 
-/** Whether something is out of focus and not highlighted either. */
-function isFaded({ near, focus }: Look, id: string): boolean {
-  return focus !== null && !includes(focus, id) && !includes(near, id);
+/** Whether something is out of focus; never what is marked. */
+function isFaded({ marked, focus }: Look, id: string): boolean {
+  return focus !== null && id !== marked && !includes(focus, id);
 }

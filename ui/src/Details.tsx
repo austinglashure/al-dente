@@ -88,7 +88,7 @@ export function Details(props: Props) {
   // The path says a module's name and language too, unless it is a Go package of many files.
   const headedByFile = isModule(node) && node.lang !== 'go' && file !== undefined;
   return (
-    <div data-testid="details">
+    <div data-testid="details" className={props.focused ? 'focused' : undefined}>
       <h2>{headedByFile ? file : node.name}</h2>
       {file && !headedByFile && (
         <p className="mono">

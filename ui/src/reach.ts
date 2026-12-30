@@ -1,5 +1,4 @@
-// What on the canvas is linked to something: what a click highlights and
-// focus keeps.
+// What on the canvas is linked to something: what focus keeps.
 
 import { moduleOf, type CanvasGraph } from './model';
 import type { ShowResult } from './types';
