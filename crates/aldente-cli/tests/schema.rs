@@ -55,7 +55,7 @@ fn schema_without_name_lists_names() {
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(
         String::from_utf8(output.stdout).unwrap(),
-        "cache\ncache-removal\ndoctor\nenvelope\nfind\ngraph\nserve\nshow\n"
+        "cache\ncache-removal\ndoctor\nenvelope\nfind\ngraph\nimpact\nserve\nshow\n"
     );
 
     let output = run(&["schema", "--json"]);
@@ -68,6 +68,7 @@ fn schema_without_name_lists_names() {
             "envelope",
             "find",
             "graph",
+            "impact",
             "serve",
             "show"
         ])

@@ -42,6 +42,27 @@ export interface ShowResult {
   node: GNode;
   callers: Neighbor[];
   callees: Neighbor[];
+  /** Modules: the functions called outside any function. */
+  top_level_callees: Neighbor[];
+}
+
+/** A function that a change could affect; or a module, for its code outside any function. */
+export interface Affected extends Neighbor {
+  /** How many calls away from the change. */
+  steps: number;
+  /** What it calls that is one step closer to the change. */
+  via: string;
+}
+
+export interface Impact {
+  node: GNode;
+  /** The nearest first. */
+  affected: Affected[];
+  definitions: number;
+  /** Modules with affected code outside any function. */
+  top_level: number;
+  modules: number;
+  truncated: boolean;
 }
 
 export interface FindResult {

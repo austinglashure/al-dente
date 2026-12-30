@@ -70,7 +70,7 @@ fn fixture(name: &str) -> Repository {
         loc: Some(Location {
             file: RepoPath::parse(file).unwrap(),
             line,
-            end_line,
+            end_line: Some(end_line),
         }),
         doc: Some("<script>alert(1)</script>".into()),
         ..Node::new(id(s))
@@ -234,11 +234,21 @@ fn hostile_9_host_token_and_origin_are_checked() {
 #[test]
 fn source_is_served_by_id_and_only_from_indexed_files() {
     let s = start("source");
-    let (status, head, body) = s.ok_get("/api/v1/source?id=clojure%3Aa%2Fg");
+    let (status, head, body) = s.ok_get("/api/v1/source?id=clojure%3Aa%2Ff");
     assert_eq!(status, 200);
     assert!(head.contains("content-type: text/plain"), "{head}");
-    assert!(head.contains("x-aldente-first-line: 5"), "{head}");
-    assert_eq!(body, "  [x]\n  (g x))\n\n(defn g [x] x)\n");
+    assert!(head.contains("x-aldente-first-line: 3"), "{head}");
+    assert_eq!(
+        body,
+        "(defn f\n  \"<script>alert(1)</script>\"\n  [x]\n  (g x))\n"
+    );
+    // A module is its whole file.
+    let (_, head, body) = s.ok_get("/api/v1/source?id=clojure%3Aa");
+    assert!(head.contains("x-aldente-first-line: 1"), "{head}");
+    assert_eq!(
+        body,
+        std::fs::read_to_string(s.root.join("src/a.clj")).unwrap()
+    );
     for crafted in [
         "src%2Fa.clj",
         "secret.txt",
@@ -269,10 +279,13 @@ fn answers_match_the_schemas() {
     for (path, name) in [
         ("graph", "graph"),
         ("graph?top=1", "graph"),
+        ("graph?open=clojure:a&open=clojure:b", "graph"),
         ("expand?id=clojure:a", "graph"),
         ("node?id=clojure:a/f", "show"),
         ("node?id=clojure:a", "show"),
         ("search?q=F&limit=1", "find"),
+        ("impact?id=clojure:a/f", "impact"),
+        ("impact?id=clojure:a", "impact"),
     ] {
         let (status, _, body) = s.ok_get(&format!("/api/v1/{path}"));
         assert_eq!(status, 200, "{path}");
@@ -284,10 +297,14 @@ fn answers_match_the_schemas() {
             assert!(validator.is_valid(value), "{path}: {value:#}");
         }
     }
+    let too_many = format!("graph?{}", "open=go:a&".repeat(31));
     for (path, status) in [
         ("node?id=clojure:a/nope", 404),
         ("expand?id=clojure:a/f", 404),
         ("node", 400),
+        ("impact?id=clojure:a/nope", 404),
+        ("graph?open=nonsense", 400),
+        (&too_many, 400),
         ("nope", 404),
     ] {
         assert_eq!(s.ok_get(&format!("/api/v1/{path}")).0, status, "{path}");

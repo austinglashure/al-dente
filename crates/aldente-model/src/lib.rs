@@ -13,6 +13,9 @@ pub mod schema;
 
 pub use diagnostic::{Diagnostic, DiagnosticCode};
 pub use envelope::{Envelope, ErrorBody, ErrorCode, ExitCode, ServeInfo, SnapshotInfo, schema_tag};
-pub use graph::{Edge, FindResult, GraphPayload, Location, Neighbor, Node, NodeKind, ShowResult};
+pub use graph::{
+    Affected, Edge, FindResult, GraphPayload, ImpactResult, Location, Neighbor, Node, NodeKind,
+    ShowResult,
+};
 pub use id::{IdError, NodeId};
 pub use path::{PathError, PathStyle, RepoPath};

@@ -7,3 +7,5 @@ export class Till {
 }
 
 export const run = () => new Till().ring(1);
+
+run();

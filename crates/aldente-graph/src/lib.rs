@@ -1,9 +1,11 @@
 //! A repository's modules, definitions and calls in memory, and the
 //! questions the GUI asks about them.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
-use aldente_model::{Edge, FindResult, GraphPayload, Neighbor, Node, NodeId, ShowResult};
+use aldente_model::{
+    Affected, Edge, FindResult, GraphPayload, ImpactResult, Neighbor, Node, NodeId, ShowResult,
+};
 
 /// The most nodes one payload may carry; the canvas is unreadable long before.
 pub const MAX_NODES: usize = 2000;
@@ -18,7 +20,8 @@ pub struct Graph {
     nodes: Vec<Node>,
     /// The position of each node's module (its own for a module).
     module: Vec<usize>,
-    /// `(caller, callee, 1)` between definitions.
+    /// `(caller, callee, 1)` between definitions. A module is the caller of what
+    /// its code outside any definition calls.
     calls: Calls,
     /// `(caller, callee, pairs of definitions)` between different modules.
     module_calls: Calls,
@@ -66,6 +69,24 @@ fn of(list: &[(usize, usize, u64)], i: usize) -> impl Iterator<Item = (usize, u6
         .iter()
         .take_while(move |e| e.0 == i)
         .map(|e| (e.1, e.2))
+}
+
+/// The `calls` between the nodes `shown`, which are sorted. Calls to itself
+/// are not drawn.
+fn between(shown: &[usize], calls: &Calls) -> Vec<(usize, usize, u64)> {
+    shown
+        .iter()
+        .flat_map(|&a| calls.from(a).map(move |(b, n)| (a, b, n)))
+        .filter(|(a, b, _)| a != b && shown.binary_search(b).is_ok())
+        .collect()
+}
+
+/// The `top` of `candidates` with the most `calls`, ties by position, sorted.
+fn top_by_calls(mut candidates: Vec<usize>, top: usize, calls: &Calls) -> Vec<usize> {
+    candidates.sort_by_cached_key(|&i| (std::cmp::Reverse(calls.degree(i)), i));
+    candidates.truncate(top.min(MAX_NODES));
+    candidates.sort_unstable();
+    candidates
 }
 
 impl Graph {
@@ -144,39 +165,104 @@ impl Graph {
     /// 300 busiest, `truncated`.
     pub fn modules(&self, top: usize) -> GraphPayload {
         let all = (0..self.nodes.len()).filter(|&i| self.module[i] == i);
-        self.busiest(all.collect(), top, &self.module_calls)
+        let all: Vec<usize> = all.collect();
+        let total = all.len();
+        let shown = top_by_calls(all, top, &self.module_calls);
+        let edges = between(&shown, &self.module_calls);
+        self.payload(&shown, edges, shown.len() < total)
     }
 
     /// The `top` definitions of a module with the most calls in and out, and
-    /// the calls between them; `None` if there is no such module.
+    /// the calls between them; `None` if there is no such module. The module
+    /// itself is among them if its code outside any definition makes calls.
     ///
     /// Example: `definitions(&"go:main".parse()?, 200)`.
     pub fn definitions(&self, module: &NodeId, top: usize) -> Option<GraphPayload> {
         let m = self.position(module).filter(|&m| self.module[m] == m)?;
-        let members = (m + 1..self.nodes.len()).take_while(|&i| self.module[i] == m);
-        Some(self.busiest(members.collect(), top, &self.calls))
+        let all: Vec<usize> = self.members(m).collect();
+        let total = all.len();
+        let mut shown = top_by_calls(all, top, &self.calls);
+        let truncated = shown.len() < total;
+        if self.is_caller(m) {
+            // A module's position is before its definitions'.
+            shown.insert(0, m);
+        }
+        Some(self.payload(&shown, between(&shown, &self.calls), truncated))
     }
 
-    /// The `top` of `candidates` with the most `calls`, ties by ID, and the
-    /// heaviest [`MAX_EDGES`] calls between them. Calls to itself are not drawn.
-    fn busiest(&self, mut candidates: Vec<usize>, top: usize, calls: &Calls) -> GraphPayload {
-        let total = candidates.len();
-        candidates.sort_by_cached_key(|&i| (std::cmp::Reverse(calls.degree(i)), i));
-        candidates.truncate(top.min(MAX_NODES));
-        candidates.sort_unstable();
-        let mut edges: Vec<(usize, usize, u64)> = candidates
+    /// The map of [`Graph::modules`] with some modules replaced by their `each`
+    /// busiest definitions, as [`Graph::definitions`] shows them. A call ends at a definition where there is one,
+    /// and at its module elsewhere; `truncated` is about modules and calls.
+    ///
+    /// Example: with `go:a` opened, `go:a/f → go:b` is a line of the map.
+    pub fn unpacked(&self, top: usize, opened: &[NodeId], each: usize) -> GraphPayload {
+        let opened: BTreeSet<usize> = opened
             .iter()
-            .flat_map(|&a| calls.from(a).map(move |(b, n)| (a, b, n)))
-            .filter(|(a, b, _)| a != b && candidates.binary_search(b).is_ok())
+            .filter_map(|id| self.position(id))
+            .filter(|&i| self.module[i] == i)
             .collect();
-        let truncated = candidates.len() < total || edges.len() > MAX_EDGES;
+        let all: Vec<usize> = (0..self.nodes.len())
+            .filter(|&i| self.module[i] == i)
+            .collect();
+        let total = all.len();
+        let kept = top_by_calls(all, top, &self.module_calls);
+        let truncated = kept.len() < total;
+
+        // What stands for each node on the map, if anything does.
+        let mut shown: Vec<Option<usize>> = vec![None; self.nodes.len()];
+        for m in kept.into_iter().filter(|m| !opened.contains(m)) {
+            shown[m] = Some(m);
+            for i in self.members(m) {
+                shown[i] = Some(m);
+            }
+        }
+        for &m in &opened {
+            if self.is_caller(m) {
+                shown[m] = Some(m);
+            }
+            for i in top_by_calls(self.members(m).collect(), each, &self.calls) {
+                shown[i] = Some(i);
+            }
+        }
+        let mut lines: HashMap<(usize, usize), u64> = HashMap::new();
+        for &(a, b, n) in &self.calls.by_caller {
+            if let (Some(a), Some(b)) = (shown[a], shown[b])
+                && a != b
+            {
+                *lines.entry((a, b)).or_default() += n;
+            }
+        }
+        let mut edges: Vec<_> = lines.into_iter().map(|((a, b), n)| (a, b, n)).collect();
+        edges.sort_unstable();
+        let nodes: Vec<usize> = (0..shown.len()).filter(|&i| shown[i] == Some(i)).collect();
+        self.payload(&nodes, edges, truncated)
+    }
+
+    /// The definitions of the module at `m`.
+    fn members(&self, m: usize) -> impl Iterator<Item = usize> {
+        (m + 1..self.nodes.len()).take_while(move |&i| self.module[i] == m)
+    }
+
+    /// Whether the module at `m` makes calls outside any definition.
+    fn is_caller(&self, m: usize) -> bool {
+        self.calls.from(m).next().is_some()
+    }
+
+    /// Nodes and the heaviest [`MAX_EDGES`] of the calls between them.
+    fn payload(
+        &self,
+        nodes: &[usize],
+        mut edges: Vec<(usize, usize, u64)>,
+        truncated: bool,
+    ) -> GraphPayload {
+        let truncated = truncated || edges.len() > MAX_EDGES;
         if edges.len() > MAX_EDGES {
             edges.sort_by_key(|&(a, b, n)| (std::cmp::Reverse(n), a, b));
             edges.truncate(MAX_EDGES);
             edges.sort_unstable();
         }
         GraphPayload {
-            nodes: candidates.iter().map(|&i| self.nodes[i].clone()).collect(),
+            nodes: nodes.iter().map(|&i| self.nodes[i].clone()).collect(),
             edges: edges
                 .into_iter()
                 .map(|(a, b, count)| Edge {
@@ -190,12 +276,14 @@ impl Graph {
     }
 
     /// A node with its direct callers and callees: modules for a module,
-    /// definitions for a definition.
+    /// definitions for a definition. A module also has the definitions it
+    /// calls outside any definition.
     ///
     /// Example: `show(&"python:cart/checkout".parse()?)` has callee `Cart.add`.
     pub fn show(&self, id: &NodeId) -> Option<ShowResult> {
         let i = self.position(id)?;
-        let calls = if self.module[i] == i {
+        let is_module = self.module[i] == i;
+        let calls = if is_module {
             &self.module_calls
         } else {
             &self.calls
@@ -208,6 +296,67 @@ impl Graph {
             node: self.nodes[i].clone(),
             callers: calls.to(i).map(neighbor).collect(),
             callees: calls.from(i).map(neighbor).collect(),
+            top_level_callees: if is_module {
+                self.calls.from(i).map(neighbor).collect()
+            } else {
+                Vec::new()
+            },
+        })
+    }
+
+    /// Everything that calls a definition, or any definition of a module,
+    /// directly or through others; the nearest `limit` of them.
+    ///
+    /// Example: if `a` calls `b` and `b` calls `c`, then `impact(c, 10)` has
+    /// `b` one step away, and `a` two steps away via `b`.
+    pub fn impact(&self, id: &NodeId, limit: usize) -> Option<ImpactResult> {
+        let start = self.position(id)?;
+        let mut frontier: Vec<usize> = if self.module[start] == start {
+            self.members(start).collect()
+        } else {
+            vec![start]
+        };
+        let mut seen = vec![false; self.nodes.len()];
+        seen[start] = true;
+        for &i in &frontier {
+            seen[i] = true;
+        }
+        let mut found: Vec<(u32, usize, usize)> = Vec::new();
+        let mut steps = 0;
+        while !frontier.is_empty() {
+            steps += 1;
+            let mut next = Vec::new();
+            for &callee in &frontier {
+                for (caller, _) in self.calls.to(callee) {
+                    if !std::mem::replace(&mut seen[caller], true) {
+                        found.push((steps, caller, callee));
+                        next.push(caller);
+                    }
+                }
+            }
+            // By ID, so that the way found does not depend on the search.
+            next.sort_unstable();
+            frontier = next;
+        }
+        found.sort_unstable();
+        let top_level = found.iter().filter(|f| self.module[f.1] == f.1).count();
+        let modules: BTreeSet<usize> = found.iter().map(|&(_, i, _)| self.module[i]).collect();
+        Some(ImpactResult {
+            node: self.nodes[start].clone(),
+            definitions: found.len() - top_level,
+            top_level,
+            modules: modules.len(),
+            truncated: found.len() > limit,
+            affected: found
+                .iter()
+                .take(limit)
+                .map(|&(steps, i, via)| Affected {
+                    id: self.nodes[i].id.clone(),
+                    name: self.nodes[i].name.clone(),
+                    steps,
+                    via: self.nodes[via].id.clone(),
+                })
+                .collect(),
         })
     }
 
@@ -244,7 +393,7 @@ mod tests {
             loc: Some(Location {
                 file: RepoPath::parse("a").unwrap(),
                 line,
-                end_line: line,
+                end_line: Some(line),
             }),
             ..Node::new(id(s))
         }
@@ -320,6 +469,32 @@ mod tests {
     }
 
     #[test]
+    fn an_opened_module_is_replaced_by_its_definitions() {
+        let g = sample();
+        let edge = |a: &str, b: &str, n| (a.to_owned(), b.to_owned(), n);
+        let (nodes, edges) = shape(&g.unpacked(300, &[id("go:a")], 50));
+        assert_eq!(nodes, ["go:a/f", "go:a/g", "go:b", "go:c"]);
+        assert_eq!(
+            edges,
+            [
+                edge("go:a/f", "go:a/g", 1),
+                edge("go:a/f", "go:b", 1),
+                edge("go:a/g", "go:b", 1),
+                edge("go:b", "go:c", 1),
+            ]
+        );
+        // Between two opened modules, a line goes from definition to definition.
+        let (_, edges) = shape(&g.unpacked(300, &[id("go:a"), id("go:b")], 50));
+        assert!(edges.contains(&edge("go:a/f", "go:b/h", 1)));
+        assert!(edges.contains(&edge("go:b/h", "go:c", 1)));
+        // Only the busiest definitions; unknown modules and definitions are ignored.
+        let (nodes, _) = shape(&g.unpacked(300, &[id("go:a"), id("go:z"), id("go:b/h")], 1));
+        assert_eq!(nodes, ["go:a/f", "go:b", "go:c"]);
+        assert_eq!(g.unpacked(300, &[], 50), g.modules(300));
+        assert_eq!(g.unpacked(2, &[], 50), g.modules(2));
+    }
+
+    #[test]
     fn a_node_has_its_callers_and_callees() {
         let g = sample();
         let h = g.show(&id("go:b/h")).unwrap();
@@ -331,6 +506,117 @@ mod tests {
             (vec!["a"], vec!["c"])
         );
         assert_eq!(g.show(&id("go:gone/x")), None);
+    }
+
+    #[test]
+    fn impact_follows_callers_all_the_way_up() {
+        let g = sample();
+        let found = |r: &ImpactResult| -> Vec<(String, u32, String)> {
+            r.affected
+                .iter()
+                .map(|a| (a.id.to_string(), a.steps, a.via.to_string()))
+                .collect()
+        };
+        let row = |id: &str, steps, via: &str| (id.to_owned(), steps, via.to_owned());
+        let k = g.impact(&id("go:c/k"), 10).unwrap();
+        assert_eq!(
+            found(&k),
+            [
+                row("go:b/h", 1, "go:c/k"),
+                row("go:a/f", 2, "go:b/h"),
+                row("go:a/g", 2, "go:b/h"),
+            ]
+        );
+        assert_eq!((k.definitions, k.modules, k.truncated), (3, 2, false));
+        // The nearest are kept, the totals stay.
+        let one = g.impact(&id("go:c/k"), 1).unwrap();
+        assert_eq!(found(&one), [row("go:b/h", 1, "go:c/k")]);
+        assert_eq!((one.definitions, one.truncated), (3, true));
+        // A module's own definitions are what changes, not what is affected.
+        assert_eq!(found(&g.impact(&id("go:a"), 10).unwrap()), []);
+        assert_eq!(g.impact(&id("go:b"), 10).unwrap().definitions, 2);
+        assert_eq!(g.impact(&id("go:z/z"), 10), None);
+    }
+
+    /// Code outside any function runs when its file loads; the module makes those calls.
+    #[test]
+    fn a_module_can_be_the_caller() {
+        let g = graph(
+            &["ts:a/f", "ts:a/g", "ts:b/h", "ts:c/k"],
+            &[
+                ("ts:a", "ts:a/f"),
+                ("ts:b", "ts:a/f"),
+                ("ts:a/g", "ts:a/f"),
+                ("ts:c/k", "ts:b/h"),
+            ],
+        );
+        assert_eq!(
+            names(&g.show(&id("ts:a/f")).unwrap().callers),
+            ["a", "g", "b"]
+        );
+        // Next to the modules it calls, the module says what it calls itself.
+        let b = g.show(&id("ts:b")).unwrap();
+        assert_eq!(names(&b.callees), ["a"]);
+        assert_eq!(names(&b.top_level_callees), ["f"]);
+        let within = g.show(&id("ts:a")).unwrap();
+        assert_eq!(names(&within.top_level_callees), ["f"]);
+        let c = g.show(&id("ts:c")).unwrap();
+        assert_eq!(names(&c.top_level_callees), Vec::<&str>::new());
+        let k = g.show(&id("ts:c/k")).unwrap();
+        assert_eq!(names(&k.top_level_callees), Vec::<&str>::new());
+        let lines = shape(&g.modules(300)).1;
+        assert_eq!(lines[0], ("ts:b".into(), "ts:a".into(), 1));
+
+        let f = g.impact(&id("ts:a/f"), 10).unwrap();
+        assert_eq!(
+            names_of(&f),
+            ["a", "g", "b"],
+            "and not k, which calls b's h"
+        );
+        assert_eq!((f.definitions, f.top_level, f.modules), (1, 2, 2));
+        // The changed module is not affected by itself.
+        let a = g.impact(&id("ts:a"), 10).unwrap();
+        assert_eq!(names_of(&a), ["b"]);
+        assert_eq!((a.definitions, a.top_level, a.modules), (0, 1, 1));
+    }
+
+    #[test]
+    fn an_opened_module_that_makes_calls_is_shown_among_its_definitions() {
+        let g = graph(
+            &["ts:a/f", "ts:a/g", "ts:b/h"],
+            &[("ts:a", "ts:a/f"), ("ts:a", "ts:b/h"), ("ts:a/f", "ts:a/g")],
+        );
+        let edge = |a: &str, b: &str| (a.to_owned(), b.to_owned(), 1);
+        let (nodes, edges) = shape(&g.definitions(&id("ts:a"), 200).unwrap());
+        assert_eq!(nodes, ["ts:a", "ts:a/f", "ts:a/g"]);
+        assert_eq!(edges, [edge("ts:a", "ts:a/f"), edge("ts:a/f", "ts:a/g")]);
+        let (nodes, edges) = shape(&g.unpacked(300, &[id("ts:a")], 50));
+        assert_eq!(nodes, ["ts:a", "ts:a/f", "ts:a/g", "ts:b"]);
+        assert!(edges.contains(&edge("ts:a", "ts:b")), "{edges:?}");
+        // It is not one of the definitions there is a limit on.
+        let p = g.definitions(&id("ts:a"), 2).unwrap();
+        assert_eq!((p.nodes.len(), p.truncated), (3, false));
+        // Without calls of its own it would say nothing.
+        let (nodes, _) = shape(&g.definitions(&id("ts:b"), 200).unwrap());
+        assert_eq!(nodes, ["ts:b/h"]);
+    }
+
+    #[test]
+    fn impact_ends_where_calls_go_round() {
+        let g = graph(
+            &["go:a/f", "go:a/g"],
+            &[
+                ("go:a/f", "go:a/g"),
+                ("go:a/g", "go:a/f"),
+                ("go:a/f", "go:a/f"),
+            ],
+        );
+        let r = g.impact(&id("go:a/f"), 10).unwrap();
+        assert_eq!(names_of(&r), ["g"]);
+    }
+
+    fn names_of(r: &ImpactResult) -> Vec<&str> {
+        r.affected.iter().map(|a| a.name.as_str()).collect()
     }
 
     #[test]

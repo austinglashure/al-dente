@@ -1,24 +1,81 @@
 :root { font-family: system-ui, sans-serif; font-size: 14px; color: #222; }
 body { margin: 0; }
-.app { display: grid; grid-template-columns: 260px 1fr 380px; height: 100vh; }
+.app { display: grid; grid-template-columns: minmax(0, var(--left)) minmax(200px, 1fr) minmax(0, var(--right)); height: 100vh; }
 .left, .right { overflow: auto; padding: 10px 12px; }
-main { display: flex; flex-direction: column; min-width: 0; border: solid #ddd; border-width: 0 1px; }
+/* The search box stays; the list under it scrolls, as wide as the panel. */
+.left { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
+.tree { flex: 1; min-height: 0; overflow: auto; margin: 0 -12px; padding: 0 12px 10px; }
+main { position: relative; display: flex; flex-direction: column; min-width: 0; border: solid #ddd; border-width: 0 1px; }
 nav { padding: 8px 12px; border-bottom: 1px solid #ddd; }
+/* Wider than the line it sits on, so it is easy to grab. */
+.border { position: absolute; z-index: 1; top: 0; bottom: 0; width: 9px; cursor: col-resize; touch-action: none; }
+.left-border { left: -5px; }
+.right-border { right: -5px; }
+.border:hover, .border:active { background: #08519c40; }
 .canvas { flex: 1; min-height: 0; }
 input { width: 100%; box-sizing: border-box; padding: 6px; font: inherit; }
 h2 { font-size: 1.1rem; margin: 0 0 4px; overflow-wrap: anywhere; }
 h3 { font-size: 0.9rem; margin: 14px 0 4px; }
 ul { list-style: none; margin: 0; padding: 0; }
 button { background: none; border: none; padding: 2px 0; cursor: pointer; text-align: left; color: #08519c; font: inherit; overflow-wrap: anywhere; }
-.selected button { font-weight: bold; }
+button:disabled { color: #999; cursor: default; }
+/* Every button that does something, rows in lists included: no outline
+   until the mouse is over it or it reacts (D19). */
+.button { position: relative; padding: 3px 10px; border: 1px solid transparent; border-radius: 5px; }
+.button:hover:enabled { background: #eef4fa; border-color: #08519c; }
+.button:active:enabled { transform: translateY(1px); background: #d6e6f4; }
+/* Wraps, where the panel is narrow, before the words do. */
+.actions { display: flex; flex-wrap: wrap; column-gap: 14px; }
+/* Text lines up with what is above it; the outline sticks out. */
+.right .button { margin-left: -11px; }
+.left li .button, .right li .button { margin-left: -6px; padding: 1px 5px; }
+.steps { margin-right: 6px; }
+/* Put in a button when it reacts: an outline and a fill that fade out. */
+.flash { position: absolute; inset: -1px; border: 1px solid transparent; border-radius: inherit; animation: flash 450ms ease-out; pointer-events: none; }
+@keyframes flash { from { background: #2171b599; border-color: #08519c; } }
+li ul { padding-left: 14px; }
+/* The arrow's empty text after the slash keeps it out of the button's name. */
+.folder { color: inherit; }
+.opens::before { content: '▸' / ''; display: inline-block; width: 14px; color: #777; }
+.opens[aria-expanded='true']::before { content: '▾' / ''; }
+.selected { font-weight: bold; }
+/* A module's arrow is a button of its own, as wide as a folder's arrow. */
+.left li .arrow { padding: 1px 0 1px 5px; margin-right: 1px; }
+.left li .arrow + .button { margin-left: -1px; }
+.left .no-arrow > .button { margin-left: 15px; }
+.outline { padding-left: 34px; }
+/* The colours of their lines and halos on the map (`spotlight.ts`). */
+.focused [data-testid='callers'] h3::before, .focused [data-testid='callees'] h3::before { content: '' / ''; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: #d95f02; }
+.focused [data-testid='callees'] h3::before { background: #08519c; }
+/* The steps have the colours they have on the map (`spotlight.ts`). */
+.step h3::before { content: '' / ''; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: #fdbe85; }
+.step-1 h3::before { background: #a63603; }
+.step-2 h3::before { background: #e6550d; }
+.step-3 h3::before { background: #fd8d3c; }
+.impact { margin: 10px 0; padding-bottom: 2px; border-bottom: 1px solid #ddd; }
+.impact p { margin: 6px 0; }
+/* Each calls the next. */
+.chain li + li::before { content: '↳' / 'calls'; margin-right: 8px; color: #777; }
+/* The module of a caller or callee that is not in the one shown. */
+.elsewhere { margin-left: 4px; padding: 0 6px; border-radius: 8px; background: #eee; color: #555; font-size: 0.8rem; overflow-wrap: anywhere; }
 .muted { color: #666; }
 .mono { font-family: ui-monospace, monospace; font-size: 0.85rem; overflow-wrap: anywhere; }
 .doc { white-space: pre-wrap; }
 pre { background: #f6f6f6; padding: 8px; overflow: auto; font-size: 0.8rem; }
-.ln { display: inline-block; min-width: 3em; padding-right: 8px; color: #999; text-align: right; user-select: none; }
+/* As tall as the window allows, so callers and callees stay in reach. */
+.source { display: flex; max-height: 60vh; margin: 10px 0; padding: 8px 0; line-height: 1.45; }
+.ln { position: sticky; left: 0; padding: 0 10px 0 8px; background: #f6f6f6; color: #767676; text-align: right; user-select: none; }
+.hljs-comment, .hljs-quote { color: #5a6570; font-style: italic; }
+.hljs-keyword, .hljs-literal, .hljs-selector-tag { color: #b31d28; }
+.hljs-string, .hljs-regexp, .hljs-symbol, .hljs-char { color: #0a4a85; }
+.hljs-number, .hljs-built_in, .hljs-attr, .hljs-attribute, .hljs-variable { color: #005cc5; }
+.hljs-title, .hljs-name, .hljs-section { color: #6f42c1; }
+.hljs-type, .hljs-class, .hljs-meta, .hljs-tag { color: #8a4600; }
+.hljs-subst, .hljs-params { color: inherit; }
 .error { background: #fde0dd; padding: 2px 6px; margin-left: 8px; }
 @media (max-width: 800px) {
   .app { grid-template-columns: 1fr; grid-template-rows: auto 50vh auto; height: auto; }
   .left { max-height: 30vh; }
   main { border-width: 1px 0; }
+  .border { display: none; }
 }

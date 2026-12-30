@@ -137,7 +137,7 @@ Matches Leña's manifest. Add the full license text as `LICENSE`, SPDX headers a
 - `aldente [TARGET]` (and `serve`) runs `lena index` into a store in Al Dente's cache and reads that store. Nothing is written into the repository.
 - Leña runs from its store's directory with that directory as its home, so neither the repository nor `~/.lena/lena.toml` configures it. clj-kondo then ignores the repository's `.clj-kondo` too (checked with a hook).
 - Changed files mean a full index into a fresh store, until U5 is fixed.
-- The UI has a module map, a module's functions, search, callers, callees and source. Certainty, blind spots, craters, rankings, coverage, dead code, traces and build units are gone from it. They come back as Leña can support them. One line in the UI says calls without a definition are not shown.
+- The UI has a module map, a module's functions, search, callers, callees and source. Certainty, blind spots, craters, rankings, coverage, dead code, traces and build units are gone from it. They come back as Leña can support them. A line in the UI said that calls without a definition are not shown; Austin had it removed the same day.
 - Analysis fixes go into Leña, not into Al Dente.
 
 **Amends** D13 (no staged Clojure cutover: the GUI cut over at once), D14 (gaps are not shown as blind spots in the GUI for now) and D16 (Al Dente does run `lena index`, for trusted repositories).
@@ -157,3 +157,15 @@ The other CLI commands were left on Al Dente's own analyzer; D18 removed them.
 - `lena` is required (`doctor` fails without it). clj-kondo is optional: Leña's Clojure adapter runs it.
 
 **Amends** the whole plan: documents 03, 04, 08, 09, 10, 11 and 12, most of 05, and phases 1 to 4 and 6 to 10 describe the analyzer. They are kept as a record and as ideas for Leña. **Supersedes** D13's staged cutover (WPL.10 and WPL.12 to WPL.14).
+
+## D19. Buttons show their outline only when it matters
+
+**Decision** (Austin, 2026-12-29). In the GUI, a button has no visible outline until the mouse is over it, or it reacts to what it does being triggered some other way (as Undo does when the browser's back button is used).
+
+**What follows.** Every button that does something uses the `.button` class (`ui/src/styles.css`); one that can be triggered elsewhere also shows `.flash`. So do the rows of the list on the left (folders, modules, functions, search results; Austin, same day): a folder flashes when it opens or closes, a module or function when it becomes the selected one. Callers and callees on the right do too, without a flash: clicking one replaces the list it is in. A disabled button is grey and does not react to the mouse.
+
+## D20. highlight.js colours the source
+
+**Decision** (Austin, 2026-12-29). The source view uses highlight.js, through lowlight: about 65 KB more UI. CodeMirror 6 (about 780 KB, a real viewer that stays fast on huge files) and Shiki (about 2.3 MB, VS Code's colours) were the alternatives.
+
+**What follows.** lowlight gives a tree instead of HTML, so repository text still only reaches the page as React text. A function shows all of its text and nothing around it; a module shows its whole file (for a Go package, one of its files). Text over 300,000 characters is shown without colours.

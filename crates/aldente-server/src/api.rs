@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use aldente_acquire::walk::{Limits, read_inside};
+use aldente_graph::MAX_NODES;
 use aldente_model::{Envelope, ErrorCode, NodeId};
 use axum::extract::{RawQuery, State};
 use axum::http::{StatusCode, header};
@@ -16,12 +17,15 @@ type St = State<Arc<AppState>>;
 
 /// How many modules `/graph` returns unless `top` says otherwise.
 const MODULES: usize = 300;
+/// How many modules can be open on the map, and how many definitions each shows.
+const OPEN: usize = 30;
+const EACH: usize = 50;
 /// The most definitions `/expand` returns.
 const DEFINITIONS: usize = 200;
 /// The most matches `/search` returns.
 const MATCHES: usize = 500;
-/// Lines shown around a definition's source.
-const CONTEXT: usize = 3;
+/// Lines shown after a definition's first one when Leña did not say where it ends.
+const UNKNOWN_END: usize = 10;
 
 /// A JSON success envelope.
 ///
@@ -66,16 +70,35 @@ fn id(p: &Params, tag: &str) -> Result<NodeId, Box<Response>> {
     })
 }
 
-/// `GET /graph?top=`: the busiest modules and the calls between them.
+/// `GET /graph?top=&open=`: the busiest modules and the calls between them,
+/// with each module in `open` replaced by its busiest definitions.
 ///
 /// Example: `?top=50` gives at most 50 modules, `truncated` if there are more.
 pub async fn graph(State(s): St, RawQuery(q): RawQuery) -> Response {
     let p = Params::parse(q.as_deref());
     let top = p.get("top").and_then(|t| t.parse().ok()).unwrap_or(MODULES);
-    ok(&s, "graph", s.repository.graph.modules(top))
+    let open: Result<Vec<NodeId>, _> = p.all("open").map(str::parse).collect();
+    let Ok(open) = open else {
+        return err(
+            StatusCode::BAD_REQUEST,
+            "graph",
+            ErrorCode::Usage,
+            "open must be a module ID like go:main",
+        );
+    };
+    if open.len() > OPEN {
+        return err(
+            StatusCode::BAD_REQUEST,
+            "graph",
+            ErrorCode::Usage,
+            "at most 30 modules can be open in place; close one first",
+        );
+    }
+    ok(&s, "graph", s.repository.graph.unpacked(top, &open, EACH))
 }
 
-/// `GET /expand?id=`: a module's busiest definitions and the calls between them.
+/// `GET /expand?id=`: a module's busiest definitions and the calls between them,
+/// with the module itself if its code outside any definition makes calls.
 ///
 /// Example: `?id=python:shop.cart`.
 pub async fn expand(State(s): St, RawQuery(q): RawQuery) -> Response {
@@ -103,6 +126,20 @@ pub async fn node(State(s): St, RawQuery(q): RawQuery) -> Response {
     }
 }
 
+/// `GET /impact?id=`: what calls a node, directly or through others.
+///
+/// Example: `?id=python:shop.cart/validate`.
+pub async fn impact(State(s): St, RawQuery(q): RawQuery) -> Response {
+    let id = match id(&Params::parse(q.as_deref()), "impact") {
+        Ok(id) => id,
+        Err(res) => return *res,
+    };
+    match s.repository.graph.impact(&id, MAX_NODES) {
+        Some(found) => ok(&s, "impact", found),
+        None => not_found("impact", "no such node"),
+    }
+}
+
 /// `GET /search?q=&limit=`: nodes by name or ID.
 ///
 /// Example: `?q=charge&limit=5`.
@@ -114,12 +151,12 @@ pub async fn search(State(s): St, RawQuery(q): RawQuery) -> Response {
     ok(&s, "find", s.repository.graph.search(text, limit))
 }
 
-/// `GET /source?id=`: a definition's text with [`CONTEXT`] lines around it,
-/// as plain text; the `x-aldente-first-line` header says which line it starts
-/// at. Only indexed files are served, and only while unchanged; IDs are never
-/// treated as paths.
+/// `GET /source?id=`: a definition's text, or a module's whole file, as plain
+/// text; the `x-aldente-first-line` header says which line it starts at. Only
+/// indexed files are served, and only while unchanged; IDs are never treated
+/// as paths.
 ///
-/// Example: `?id=clojure:shop.core/checkout` gives lines 6–26 of `src/shop/core.clj`.
+/// Example: `?id=clojure:shop.core/total` gives line 5 of `src/shop/core.clj`.
 pub async fn source(State(s): St, RawQuery(q): RawQuery) -> Response {
     const TAG: &str = "source";
     let id = match id(&Params::parse(q.as_deref()), TAG) {
@@ -145,19 +182,26 @@ pub async fn source(State(s): St, RawQuery(q): RawQuery) -> Response {
             "the file changed since it was indexed; start aldente again",
         );
     }
-    let first = (loc.line as usize).saturating_sub(CONTEXT + 1);
-    let last = loc.end_line as usize + CONTEXT;
+    let (first, last) = if id.is_module() {
+        (1, usize::MAX)
+    } else {
+        let line = loc.line as usize;
+        (
+            line,
+            loc.end_line.map_or(line + UNKNOWN_END, |l| l as usize),
+        )
+    };
     let text: String = String::from_utf8_lossy(&bytes)
         .lines()
-        .skip(first)
-        .take(last.saturating_sub(first))
+        .skip(first.saturating_sub(1))
+        .take(last.saturating_sub(first).saturating_add(1))
         .map(|l| format!("{l}\n"))
         .collect();
     let first_line = header::HeaderName::from_static("x-aldente-first-line");
     (
         [
             (header::CONTENT_TYPE, "text/plain; charset=utf-8".to_owned()),
-            (first_line, (first + 1).to_string()),
+            (first_line, first.to_string()),
         ],
         text,
     )

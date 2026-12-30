@@ -2,7 +2,7 @@
 // opened (`/?token=…`); it is kept in sessionStorage, removed from the
 // address bar, and sent as a header on every API call.
 
-import type { Envelope, FindResult, Payload, ShowResult } from './types';
+import type { Envelope, FindResult, Impact, Payload, ShowResult } from './types';
 
 const TOKEN_KEY = 'aldente-token';
 
@@ -21,12 +21,12 @@ export function initToken(): string {
   return token;
 }
 
-type Params = Record<string, string | number>;
+type Params = Record<string, string | number | string[]>;
 
-/** Builds an API path with query parameters.
+/** Builds an API path with query parameters; a list gives one for each value.
  *  Example: `apiPath('node', { id: 'a b' })` is `/api/v1/node?id=a+b`. */
 export function apiPath(endpoint: string, params: Params = {}): string {
-  const s = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString();
+  const s = new URLSearchParams(Object.entries(params).flatMap(([k, v]) => [v].flat().map((one) => [k, String(one)]))).toString();
   return `/api/v1/${endpoint}${s ? `?${s}` : ''}`;
 }
 
@@ -43,14 +43,30 @@ export class Api {
     return env.data;
   }
 
+  private readonly kept = new Map<string, Promise<Payload>>();
+
+  /** Asks once: what is served does not change while the server runs. */
+  private once(endpoint: string, params: Params): Promise<Payload> {
+    const key = apiPath(endpoint, params);
+    const kept = this.kept.get(key);
+    if (kept) return kept;
+    const asked = this.json<Payload>(endpoint, params);
+    this.kept.set(key, asked);
+    asked.catch(() => this.kept.delete(key));
+    return asked;
+  }
+
   /** The busiest modules and the calls between them. */
-  modules = () => this.json<Payload>('graph', {});
+  modules = () => this.once('graph', {});
+  /** The same with some modules replaced by their busiest functions. */
+  unpacked = (open: string[]) => this.once('graph', { open });
   /** A module's busiest functions and the calls between them. */
-  functions = (id: string) => this.json<Payload>('expand', { id });
+  functions = (id: string) => this.once('expand', { id });
   node = (id: string) => this.json<ShowResult>('node', { id });
+  impact = (id: string) => this.json<Impact>('impact', { id });
   search = (q: string) => this.json<FindResult>('search', { q, limit: 50 });
 
-  /** A function's source and the line it starts at. */
+  /** A function's source, or a module's whole file, and the line it starts at. */
   async source(id: string): Promise<{ text: string; first: number }> {
     const res = await this.get('source', { id });
     if (!res.ok) throw new Error(`no source (${res.status})`);

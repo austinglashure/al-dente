@@ -2,6 +2,7 @@
 // so the fixture is its own root) and returns its URL. `lena` is the stand-in
 // from crates/aldente-lena/examples/fake_lena.rs, which writes a real store.
 
+import type { Page } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,6 +18,15 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const exe = process.platform === 'win32' ? '.exe' : '';
 const built = join(repoRoot, 'target', 'debug');
 const binary = process.env.ALDENTE_BIN ?? join(built, `aldente${exe}`);
+
+/** Opens every folder in the module list.
+ *  Example: `await page.goto(s.url); await openFolders(page);` */
+export async function openFolders(page: Page): Promise<void> {
+  const list = page.getByTestId('list');
+  await list.getByRole('button').first().waitFor();
+  const closed = list.locator('.folder[aria-expanded="false"]');
+  while ((await closed.count()) > 0) await closed.first().click();
+}
 
 /** Copies `fixtures/<name>`, runs `aldente` on it, and resolves once it
  *  prints its URL.

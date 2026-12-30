@@ -23,7 +23,9 @@ pub enum NodeKind {
 pub struct Location {
     pub file: RepoPath,
     pub line: u32,
-    pub end_line: u32,
+    /// Left out when Leña does not say: its Tree-sitter adapter up to 0.3.0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_line: Option<u32>,
 }
 
 /// A module or a definition. Optional fields are left out when unknown.
@@ -105,6 +107,37 @@ pub struct ShowResult {
     pub node: Node,
     pub callers: Vec<Neighbor>,
     pub callees: Vec<Neighbor>,
+    /// For a module, the definitions it calls outside any definition; else empty.
+    pub top_level_callees: Vec<Neighbor>,
+}
+
+/// A definition that a change could affect; or a module, for its code outside
+/// any definition.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Affected {
+    pub id: NodeId,
+    pub name: String,
+    /// How many calls away from the change: 1 for a direct caller.
+    pub steps: u32,
+    /// What it calls that is one step closer to the change.
+    pub via: NodeId,
+}
+
+/// Everything that calls a definition, or anything in a module, directly or
+/// through others, as far as the recorded calls tell.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ImpactResult {
+    pub node: Node,
+    /// The nearest first, then by ID.
+    pub affected: Vec<Affected>,
+    /// How many definitions there are in all.
+    pub definitions: usize,
+    /// How many modules have affected code outside any definition.
+    pub top_level: usize,
+    /// How many modules all of these are in.
+    pub modules: usize,
+    /// Whether `affected` leaves out the furthest.
+    pub truncated: bool,
 }
 
 /// Search matches, sorted by ID.
