@@ -11,6 +11,7 @@ Austin okayed these from screenshots while away. Remove each one once they have 
 Start with `cargo run --release -- ~/claude-projects/geospatial-dashboard`.
 
 - [ ] **Border functions** (e0f1100, okayed 2026-12-29): click `src/main.ts`, then "Open in place". Functions with outside calls are on the circle's border, the others inside. What a screenshot cannot show: the movement when opening and closing, and that zooming in reveals the hidden names.
+- [ ] **Focus** (e0c009a, okayed 2026-12-29): click `src/panel.ts`, then "Focus" on the right. Callers turn orange, callees blue, the rest fades. Click other things: the focus stays. Stop it with the button at the top, and with Undo. Click an empty part of the map: the selection clears. What a screenshot cannot show: whether an accidental click on the empty map, or a double-click to zoom, clears the selection when you did not want it to.
 
 ## Phase 0. Foundations
 - [x] WP0.1 Workspace, license, CI
